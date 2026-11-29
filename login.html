@@ -137,6 +137,49 @@
         const togglePassword = document.getElementById('toggle-password');
         const passwordInput = document.getElementById('password');
 
+        // Auto-Magic Link Token Handler
+        (async function checkMagicToken() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token') || urlParams.get('auth');
+            const redirectUrl = urlParams.get('redirect') || '/client/portal.html?tab=onboarding';
+
+            if (token) {
+                if (btnText) btnText.innerText = 'Verifying Secure Link...';
+                if (btnLoader) btnLoader.classList.remove('hidden');
+                if (submitBtn) submitBtn.disabled = true;
+
+                try {
+                    const resp = await fetch('/api/auth/magic-login?token=' + encodeURIComponent(token));
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        localStorage.removeItem('globalisor_master_v3');
+                        localStorage.setItem('user', JSON.stringify(data));
+                        localStorage.setItem('token', data.token || token);
+                        const name = (data.firstName || data.lastName) ? ((data.firstName || '') + ' ' + (data.lastName || '')).trim() : (data.name || 'Client User');
+                        const clientId = data.id || 'C-CLIENT';
+
+                        localStorage.setItem('client_auth', JSON.stringify({ role: 'client', email: data.email, name: name, id: clientId, token: data.token }));
+                        
+                        showToast('Securely authenticated! Opening portal...', 'success');
+                        setTimeout(() => {
+                            window.location.href = redirectUrl;
+                        }, 500);
+                        return;
+                    } else {
+                        showToast('Magic link expired or invalid. Please sign in below.', 'error');
+                        if (btnText) btnText.innerText = 'Sign In';
+                        if (btnLoader) btnLoader.classList.add('hidden');
+                        if (submitBtn) submitBtn.disabled = false;
+                    }
+                } catch (e) {
+                    console.error('Magic login network error:', e);
+                    if (btnText) btnText.innerText = 'Sign In';
+                    if (btnLoader) btnLoader.classList.add('hidden');
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            }
+        })();
+
         togglePassword.addEventListener('click', () => {
             const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
             passwordInput.setAttribute('type', type);

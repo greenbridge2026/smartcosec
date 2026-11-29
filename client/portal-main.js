@@ -44,10 +44,29 @@ function renderStrikeoutText(val, isStrikeout = false) {
 
 // Initialize Platform
 document.addEventListener('DOMContentLoaded', async () => {
-    // Session Recovery
+    // Session Recovery & Magic Link Handler
+    const urlParams = new URLSearchParams(window.location.search);
+    const magicToken = urlParams.get('token') || urlParams.get('auth');
+    if (magicToken && !localStorage.getItem('client_auth')) {
+        try {
+            const resp = await fetch('/api/auth/magic-login?token=' + encodeURIComponent(magicToken));
+            if (resp.ok) {
+                const data = await resp.json();
+                localStorage.removeItem('globalisor_master_v3');
+                localStorage.setItem('user', JSON.stringify(data));
+                localStorage.setItem('token', data.token || magicToken);
+                const name = (data.firstName || data.lastName) ? ((data.firstName || '') + ' ' + (data.lastName || '')).trim() : (data.name || 'Client User');
+                const clientId = data.id || 'C-CLIENT';
+                localStorage.setItem('client_auth', JSON.stringify({ role: 'client', email: data.email, name: name, id: clientId, token: data.token }));
+            }
+        } catch (e) {
+            console.warn('Could not validate magic token directly in portal:', e);
+        }
+    }
+
     const authString = localStorage.getItem('client_auth');
     if (!authString) {
-        window.location.href = '/login.html';
+        window.location.href = '/login.html' + (window.location.search || '');
         return;
     }
     const auth = JSON.parse(authString);
@@ -57,7 +76,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     connectWebSocket();
 
     // Handle deep-linking via URL parameters / localStorage and render UI INSTANTLY
-    const urlParams = new URLSearchParams(window.location.search);
     const targetTab = urlParams.get('tab') || localStorage.getItem('portal_active_tab') || 'home';
     switchTab(targetTab);
 
@@ -314,7 +332,9 @@ window.updateClientHeaderUI = updateClientHeaderUI;
 
 
 async function fetchNotifications() {
-    const nRes = await fetch(`/api/notifications?clientId=${state.user.id}`);
+    if (!state.user || !state.user.id) return;
+    const emailParam = state.user.email ? `&email=${encodeURIComponent(state.user.email)}` : '';
+    const nRes = await fetch(`/api/notifications?clientId=${encodeURIComponent(state.user.id)}&role=client${emailParam}`);
     if (nRes.ok) {
         state.notifications = await nRes.json();
         updateNotificationUI();
@@ -9563,11 +9583,20 @@ function connectWebSocket() {
                 }
             } else if (data.type === 'notification') {
                 const notif = data.notification;
-                const isMessageFromMe = notif.type === 'message' && notif.message.startsWith(state.user.name + ':');
-                if (!isMessageFromMe && (notif.clientId === 'all' || notif.clientId === 'client' || notif.clientId === state.user.id ||
-                    (notif.clientId.startsWith('team_group_')) ||
-                    (notif.clientId.startsWith('chat_') && notif.clientId.includes(state.user.id)) ||
-                    (notif.clientId.startsWith('team_chat_') && notif.clientId.includes(state.user.id)))) {
+                if (!notif) return;
+                const isMessageFromMe = notif.type === 'message' && notif.message && notif.message.startsWith(state.user.name + ':');
+                const myId = (state.user && state.user.id) ? state.user.id.toLowerCase() : '';
+                const myEmail = (state.user && state.user.email) ? state.user.email.toLowerCase() : '';
+                const target = (notif.clientId || '').toLowerCase();
+
+                // Strict Client Isolation: Only accept notifications meant for this client
+                const isForMe = (myId && target === myId) ||
+                                (myEmail && target === myEmail) ||
+                                target === 'client' ||
+                                target === 'all';
+                if (!isForMe) return;
+
+                if (!isMessageFromMe) {
                     const exists = state.notifications.some(n => n.id === notif.id);
                     if (!exists) {
                         state.notifications.unshift(notif);

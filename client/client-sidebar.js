@@ -525,7 +525,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
             const clientId = auth.id || auth.userId || '';
             if (!clientId) return;
-            const res = await fetch(`/api/notifications?clientId=${clientId}`);
+            const emailParam = auth.email ? `&email=${encodeURIComponent(auth.email)}` : '';
+            const res = await fetch(`/api/notifications?clientId=${encodeURIComponent(clientId)}&role=client${emailParam}`);
             if (res.ok) {
                 const data = await res.json();
                 window._clientNotifications = Array.isArray(data) ? data : (data.notifications || []);
@@ -570,6 +571,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (notif && notif.title) {
                             if (!notif.readBy) notif.readBy = [];
                             const myName = auth.name || 'Client User';
+                            const myId = (auth.id || auth.userId || '').toLowerCase();
+                            const myEmail = (auth.email || '').toLowerCase();
+                            const target = (notif.clientId || '').toLowerCase();
+
+                            // Strict Client Isolation: Only accept notifications meant for this client
+                            const isForMe = (myId && target === myId) ||
+                                            (myEmail && target === myEmail) ||
+                                            target === 'client' ||
+                                            target === 'all';
+                            if (!isForMe) return;
+
                             const isMessageFromMe = notif.type === 'message' && notif.message && notif.message.startsWith(myName + ':');
                             if (!isMessageFromMe) {
                                 const exists = window._clientNotifications.some(n => n.id === notif.id);

@@ -1,0 +1,832 @@
+/
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Company & Integration Settings | Globalisor Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/umd/lucide.min.js"></script>
+    <script>
+        if (!localStorage.getItem('admin_auth')) window.location.href = '/admin';
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'], outfit: ['Outfit', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+                    colors: { slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 800: '#1e293b', 900: '#0f172a' } }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .top-nav {
+            height: 60px;
+            background: #ffffff;
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            padding: 0 1.5rem;
+            z-index: 9999;
+            gap: 0.5rem;
+            justify-content: space-between;
+        }
+
+        .main-container {
+            padding: 2rem;
+            max-width: 1600px;
+            margin-left: 240px !important;
+            margin-right: auto;
+        }
+
+        .module-nav-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.65rem 1rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #64748b;
+            transition: all 0.2s;
+            cursor: pointer !important;
+            border: none;
+            background: transparent;
+            white-space: nowrap;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+
+        .module-nav-btn:hover {
+            color: #0f172a;
+            background: #ffffff;
+        }
+
+        .module-nav-btn.active {
+            color: #0f172a;
+            background: white !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .top-nav>div:nth-child(2),
+        #module-switcher {
+            position: fixed !important;
+            top: 60px !important;
+            left: 0 !important;
+            width: 240px !important;
+            height: calc(100vh - 60px) !important;
+            background: #ffffff !important;
+            backdrop-filter: blur(20px) !important;
+            border-right: 1px solid #e2e8f0 !important;
+            border-top: none !important;
+            border-left: none !important;
+            border-bottom: none !important;
+            border-radius: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            padding: 1.5rem 1rem !important;
+            gap: 0.5rem !important;
+            align-items: stretch !important;
+            justify-content: flex-start !important;
+            z-index: 9998 !important;
+            box-shadow: none !important;
+        }
+
+        .submenu-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            transition: all 0.3s ease;
+        }
+
+        .submenu-container.hidden {
+            display: none !important;
+        }
+
+        .submenu-arrow {
+            transition: transform 0.2s ease;
+        }
+
+        .submenu-open .submenu-arrow {
+            transform: rotate(180deg);
+        }
+
+        .setting-input {
+            width: 100%;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 0.65rem 0.85rem;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            outline: none;
+            transition: all 0.15s;
+        }
+
+        .setting-input:focus {
+            border-color: #3b82f6;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .setting-label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 0.35rem;
+        }
+
+        .setting-hint {
+            font-size: 0.7rem;
+            color: #64748b;
+            margin-top: 0.25rem;
+        }
+
+        .tab-btn.active {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            font-weight: 800;
+        }
+
+        .toast-msg {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 10000;
+            transition: all 0.3s ease;
+        }
+    </style>
+    <script type="module" src="admin-sidebar.js"></script>
+</head>
+
+<body>
+    <nav class="top-nav">
+        <div class="flex items-center gap-4">
+            <div class="flex flex-col leading-none cursor-pointer" onclick="window.location.href='dashboard.html'">
+                <span class="font-outfit font-bold text-slate-900 text-sm uppercase tracking-wider">Admin</span>
+                <span class="font-outfit font-bold text-slate-900 text-sm uppercase tracking-wider">Portal</span>
+            </div>
+        </div>
+        <div id="module-switcher" class="flex items-center gap-1 bg-white/60 p-1 rounded-xl border border-white/80">
+            <button onclick="window.location.href='dashboard.html'" class="module-nav-btn" id="btn-clients"><i
+                    data-lucide="users" class="w-4 h-4"></i> Clients</button>
+            <button onclick="window.location.href='applications.html'" class="module-nav-btn" id="btn-applications"><i
+                    data-lucide="file-text" class="w-4 h-4"></i> Applications</button>
+            <button onclick="window.location.href='kyc.html'" class="module-nav-btn" id="btn-kyc"><i
+                    data-lucide="shield-check" class="w-4 h-4"></i> KYC Review</button>
+            <button onclick="window.location.href='compliance.html'" class="module-nav-btn" id="btn-compliance"><i
+                    data-lucide="scale" class="w-4 h-4"></i> Compliance</button>
+            <button onclick="window.location.href='reports.html'" class="module-nav-btn" id="btn-reports"><i
+                    data-lucide="bar-chart-3" class="w-4 h-4"></i> Reports</button>
+            <button onclick="window.location.href='messages.html'" class="module-nav-btn" id="btn-messages"><i
+                    data-lucide="message-square" class="w-4 h-4"></i> Messages</button>
+            <button onclick="window.location.href='content.html'" class="module-nav-btn" id="btn-content"><i
+                    data-lucide="book-open" class="w-4 h-4"></i> Content</button>
+        </div>
+        <div class="flex items-center justify-end gap-3 relative">
+            <div class="flex items-center gap-3 pl-4 border-l border-slate-200">
+                <div
+                    class="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white font-bold text-xs">
+                    A</div>
+                <div class="flex flex-col">
+                    <div class="text-xs font-semibold text-slate-800">Admin Team</div>
+                    <button
+                        onclick="localStorage.removeItem('admin_auth'); localStorage.removeItem('token'); window.location.href='/admin'"
+                        class="text-[10px] text-red-500 font-bold hover:underline text-left leading-none">Sign
+                        Out</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-container">
+        <div class="space-y-6">
+            <!-- Page Header -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-3xl font-extrabold font-outfit text-slate-900 tracking-tight">Company & Integration
+                        Settings</h2>
+                    <p class="text-slate-500 text-xs mt-1">Configure your Wise Business payment gateway, PayNow UEN,
+                        company branding, and outbound SMTP email credentials.</p>
+                </div>
+            </div>
+
+            <!-- Tab Navigation Bar -->
+            <div class="flex items-center gap-2 bg-slate-200/60 p-1.5 rounded-2xl border border-slate-200 max-w-xl">
+                <button onclick="switchSettingsTab('payment')" id="tab-btn-payment"
+                    class="tab-btn active flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-700">
+                    <i data-lucide="credit-card" class="w-4 h-4 text-blue-600"></i>
+                    <span>Payment Gateway (Wise)</span>
+                </button>
+                <button onclick="switchSettingsTab('email')" id="tab-btn-email"
+                    class="tab-btn flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900">
+                    <i data-lucide="mail" class="w-4 h-4 text-purple-600"></i>
+                    <span>Email & SMTP</span>
+                </button>
+                <button onclick="switchSettingsTab('branding')" id="tab-btn-branding"
+                    class="tab-btn flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900">
+                    <i data-lucide="building" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Branding & Info</span>
+                </button>
+            </div>
+
+            <!-- ==================== TAB 1: PAYMENT GATEWAY (WISE) ==================== -->
+            <div id="section-payment" class="space-y-6">
+                <form id="payment-form" onsubmit="handleSavePayment(event)"
+                    class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
+                    <div
+                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                        <div class="space-y-1">
+                            <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="credit-card" class="w-5 h-5 text-blue-600"></i> Payment Gateway
+                                Configuration
+                            </h3>
+                            <p class="text-xs text-slate-400">Manage Wise Business API, PayNow UEN, and multi-currency
+                                receiving details for this tenant.</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="pg-enabled" checked class="sr-only peer">
+                                <div
+                                    class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
+                                </div>
+                                <span class="ml-2.5 text-xs font-bold text-slate-700">Gateway Active</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Provider & Environment -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div>
+                            <label class="setting-label">Gateway Provider</label>
+                            <select id="pg-provider" class="setting-input font-bold text-slate-800">
+                                <option value="WISE">Wise Business (Recommended for SG & Foreign Clients)</option>
+                                <option value="STRIPE">Stripe</option>
+                                <option value="HITPAY">HitPay (PayNow & Cards)</option>
+                            </select>
+                            <p class="setting-hint">Provider handling post-document submission checkout.</p>
+                        </div>
+                        <div>
+                            <label class="setting-label">Environment</label>
+                            <select id="pg-environment" class="setting-input font-bold text-slate-800">
+                                <option value="LIVE">Live Production</option>
+                                <option value="SANDBOX">Sandbox / Testing</option>
+                            </select>
+                            <p class="setting-hint">Switch to Sandbox to test checkout without real money.</p>
+                        </div>
+                        <div>
+                            <label class="setting-label">Settlement Currency</label>
+                            <select id="pg-currency" class="setting-input font-bold text-slate-800">
+                                <option value="SGD">SGD — Singapore Dollar (Primary)</option>
+                                <option value="USD">USD — US Dollar</option>
+                                <option value="EUR">EUR — Euro</option>
+                                <option value="GBP">GBP — British Pound</option>
+                            </select>
+                            <p class="setting-hint">Default currency for client invoice generation.</p>
+                        </div>
+                    </div>
+
+                    <!-- Sensitive Credentials (AES Encrypted) -->
+                    <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200/80 space-y-4">
+                        <div class="flex items-center gap-2 pb-2 border-b border-slate-200">
+                            <i data-lucide="lock" class="w-4 h-4 text-emerald-600"></i>
+                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Encrypted API
+                                Credentials (AES-256)</h4>
+                            <span
+                                class="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold ml-auto">Encrypted
+                                at rest</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div>
+                                <label class="setting-label">Wise Business Profile ID</label>
+                                <input type="text" id="pg-profile-id" placeholder="e.g. 12345678"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">Found in Globalisor's Wise Business Settings → Details.</p>
+                            </div>
+                            <div>
+                                <label class="setting-label">Wise API Access Token</label>
+                                <div class="relative">
+                                    <input type="password" id="pg-api-token"
+                                        placeholder="Enter new API Token or leave unchanged"
+                                        class="setting-input font-mono pr-10">
+                                    <button type="button" onclick="toggleSecretVisibility('pg-api-token')"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                                <p class="setting-hint" id="token-status-hint">Encrypted with AES-256. Masked as
+                                    •••••••• once stored.</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="setting-label">Wise Webhook Secret (Optional)</label>
+                            <div class="relative">
+                                <input type="password" id="pg-webhook-secret" placeholder="Webhook verification secret"
+                                    class="setting-input font-mono pr-10">
+                                <button type="button" onclick="toggleSecretVisibility('pg-webhook-secret')"
+                                    class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <p class="setting-hint">Used to verify authenticity of Wise payment webhook calls.</p>
+                        </div>
+                    </div>
+
+                    <!-- Direct Payment & Bank Info -->
+                    <div class="space-y-4">
+                        <h4
+                            class="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">
+                            Direct Payment Handles & Bank Transfer Details</h4>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div>
+                                <label class="setting-label">Universal Wise Pay Link</label>
+                                <input type="url" id="pg-handle-url" placeholder="https://wise.com/pay/me/globalisor"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">Direct link for client card/multi-currency checkout.</p>
+                            </div>
+                            <div>
+                                <label class="setting-label">Singapore PayNow UEN</label>
+                                <input type="text" id="pg-paynow-uen" placeholder="e.g. 202012345A"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">Displayed to Singapore residents for instant PayNow QR payment.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                            <div>
+                                <label class="setting-label">Receiving Bank Name</label>
+                                <input type="text" id="pg-bank-name" placeholder="DBS Bank Singapore / Wise"
+                                    class="setting-input">
+                            </div>
+                            <div>
+                                <label class="setting-label">Account Holder Name</label>
+                                <input type="text" id="pg-bank-account-name"
+                                    placeholder="Globalisor Corporate Services Pte. Ltd." class="setting-input">
+                            </div>
+                            <div>
+                                <label class="setting-label">Bank Account Number / IBAN</label>
+                                <input type="text" id="pg-bank-account-num" placeholder="123-456789-0"
+                                    class="setting-input font-mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button type="button" onclick="loadTenantConfig()"
+                            class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all">Cancel
+                            / Reset</button>
+                        <button type="submit"
+                            class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-blue-500/20 flex items-center gap-1.5">
+                            <i data-lucide="save" class="w-4 h-4"></i> Save Payment Settings
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ==================== TAB 2: EMAIL & SMTP SETTINGS ==================== -->
+            <div id="section-email" class="hidden space-y-6">
+                <form id="email-form" onsubmit="handleSaveEmail(event)"
+                    class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
+                    <div
+                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                        <div class="space-y-1">
+                            <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="mail" class="w-5 h-5 text-purple-600"></i> Outbound Email & SMTP Server
+                            </h3>
+                            <p class="text-xs text-slate-400">Configure Globalisor's Microsoft 365 or Google Workspace
+                                credentials for sending transactional emails.</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="email-enabled" checked class="sr-only peer">
+                                <div
+                                    class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600">
+                                </div>
+                                <span class="ml-2.5 text-xs font-bold text-slate-700">Custom SMTP Active</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Sender Info -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label class="setting-label">From Email Address</label>
+                            <input type="email" id="email-from" required
+                                placeholder="info@smartcosec.co or info@globalisor.com" class="setting-input">
+                            <p class="setting-hint">Address displayed in client's inbox "From:" line.</p>
+                        </div>
+                        <div>
+                            <label class="setting-label">Sender Display Name</label>
+                            <input type="text" id="email-from-name" required placeholder="Globalisor Corporate Services"
+                                class="setting-input">
+                            <p class="setting-hint">Company name displayed alongside the sender email.</p>
+                        </div>
+                    </div>
+
+                    <!-- SMTP Server Connection -->
+                    <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200/80 space-y-4">
+                        <div class="flex items-center gap-2 pb-2 border-b border-slate-200">
+                            <i data-lucide="server" class="w-4 h-4 text-purple-600"></i>
+                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">SMTP Server Connection
+                                Details</h4>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                            <div class="md:col-span-2">
+                                <label class="setting-label">SMTP Host / Server</label>
+                                <input type="text" id="email-host" required
+                                    placeholder="smtp.office365.com (or smtp.gmail.com)"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">e.g. smtp.office365.com for Microsoft 365, smtp.gmail.com for
+                                    Google.</p>
+                            </div>
+                            <div>
+                                <label class="setting-label">SMTP Port</label>
+                                <input type="number" id="email-port" required value="587"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">Standard port: 587 (STARTTLS) or 465 (Direct SSL).</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+                            <div>
+                                <label class="setting-label">SMTP Username / Mailbox</label>
+                                <input type="text" id="email-username" placeholder="info@smartcosec.co"
+                                    class="setting-input font-mono">
+                                <p class="setting-hint">Full mailbox email used for SMTP authentication.</p>
+                            </div>
+                            <div>
+                                <label class="setting-label">SMTP Password / App Password (AES-256)</label>
+                                <div class="relative">
+                                    <input type="password" id="email-password"
+                                        placeholder="Enter new password or leave unchanged"
+                                        class="setting-input font-mono pr-10">
+                                    <button type="button" onclick="toggleSecretVisibility('email-password')"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                                <p class="setting-hint">Stored encrypted with AES-256 in MongoDB Atlas.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Test Email Diagnostic Box -->
+                    <div
+                        class="p-4 bg-purple-50/60 rounded-2xl border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-0.5">
+                            <span class="text-xs font-bold text-purple-900 block flex items-center gap-1.5">
+                                <i data-lucide="send" class="w-3.5 h-3.5"></i> Test SMTP Connection
+                            </span>
+                            <span class="text-[11px] text-purple-700">Send an instant test email to verify credentials
+                                and TLS connectivity.</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="email" id="test-email-recipient" placeholder="Recipient email..."
+                                class="bg-white border border-purple-200 rounded-xl px-3 py-1.5 text-xs font-medium focus:outline-none w-56">
+                            <button type="button" onclick="sendTestEmail()" id="btn-test-email"
+                                class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shrink-0">
+                                Send Test
+                            </button>
+                        </div>
+                    </div>
+                    <div id="test-email-result" class="hidden p-3 rounded-xl text-xs border font-medium"></div>
+
+                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button type="button" onclick="loadTenantConfig()"
+                            class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all">Cancel
+                            / Reset</button>
+                        <button type="submit"
+                            class="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-purple-500/20 flex items-center gap-1.5">
+                            <i data-lucide="save" class="w-4 h-4"></i> Save Email Settings
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ==================== TAB 3: BRANDING & TENANT INFO ==================== -->
+            <div id="section-branding" class="hidden space-y-6">
+                <form id="branding-form" onsubmit="handleSaveBranding(event)"
+                    class="bg-white rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm space-y-6">
+                    <div class="space-y-1 border-b border-slate-100 pb-5">
+                        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="building" class="w-5 h-5 text-emerald-600"></i> Tenant Profile & Client
+                            Portal Branding
+                        </h3>
+                        <p class="text-xs text-slate-400">Configure tenant name, portal URL, and customer-facing email
+                            footers.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label class="setting-label">Company / Brand Name</label>
+                            <input type="text" id="brand-name" required placeholder="Globalisor Corporate Services"
+                                class="setting-input">
+                            <p class="setting-hint">Used in client email headers and registration pages.</p>
+                        </div>
+                        <div>
+                            <label class="setting-label">Customer Portal Base URL</label>
+                            <input type="url" id="brand-portal-url" required placeholder="http://localhost:5173"
+                                class="setting-input font-mono">
+                            <p class="setting-hint">Base URL used for generating login and verification links.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label class="setting-label">Customer Support Email</label>
+                            <input type="email" id="brand-support-email" placeholder="info@globalisor.com"
+                                class="setting-input">
+                            <p class="setting-hint">Recipient for customer inquiries and helpdesk tickets.</p>
+                        </div>
+                        <div>
+                            <label class="setting-label">Email Footer Disclaimer / Attribution</label>
+                            <input type="text" id="brand-footer-text"
+                                placeholder="SmartCoSec Multi-Tenant Corporate Management Software"
+                                class="setting-input">
+                            <p class="setting-hint">Displayed at the bottom of automated onboarding emails.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button type="button" onclick="loadTenantConfig()"
+                            class="px-5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all">Cancel
+                            / Reset</button>
+                        <button type="submit"
+                            class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-1.5">
+                            <i data-lucide="save" class="w-4 h-4"></i> Save Branding Settings
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-msg hidden"></div>
+
+    <script>
+        const currentTenantId = localStorage.getItem('tenant_id') || 'globalisor';
+        let currentTenantData = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            loadTenantConfig();
+        });
+
+        window.switchSettingsTab = function (tabName) {
+            const btnPayment = document.getElementById('tab-btn-payment');
+            const btnEmail = document.getElementById('tab-btn-email');
+            const btnBranding = document.getElementById('tab-btn-branding');
+
+            const secPayment = document.getElementById('section-payment');
+            const secEmail = document.getElementById('section-email');
+            const secBranding = document.getElementById('section-branding');
+
+            [btnPayment, btnEmail, btnBranding].forEach(b => {
+                b.className = "tab-btn flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900";
+            });
+
+            [secPayment, secEmail, secBranding].forEach(s => s.classList.add('hidden'));
+
+            if (tabName === 'email') {
+                btnEmail.className = "tab-btn active flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-900 shadow-sm";
+                secEmail.classList.remove('hidden');
+            } else if (tabName === 'branding') {
+                btnBranding.className = "tab-btn active flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-900 shadow-sm";
+                secBranding.classList.remove('hidden');
+            } else {
+                btnPayment.className = "tab-btn active flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 text-slate-900 shadow-sm";
+                secPayment.classList.remove('hidden');
+            }
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        };
+
+        async function loadTenantConfig() {
+            try {
+                const res = await fetch(`/api/admin/tenants/${currentTenantId}/config`);
+                if (res.ok) {
+                    currentTenantData = await res.json();
+                    populateForm(currentTenantData);
+                } else {
+                    showToast('Failed to load tenant configuration', 'error');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Error connecting to tenant config API', 'error');
+            }
+        }
+
+        function populateForm(data) {
+            if (!data) return;
+
+            // Brand & Tenant Header Displays
+            const orgName = data.branding?.brandName || data.tenantName || 'Globalisor Corporate Services';
+            const navBrand = document.getElementById('nav-brand-title');
+            if (navBrand) navBrand.innerText = orgName;
+
+            const tenantDisplay = document.getElementById('tenant-display-name');
+            if (tenantDisplay) tenantDisplay.innerText = orgName;
+
+            const tenantIdDisplay = document.getElementById('tenant-id-display');
+            if (tenantIdDisplay) tenantIdDisplay.innerText = `Tenant ID: ${data.tenantId || currentTenantId} · Production Active`;
+
+            // Payment Gateway
+            const pg = data.paymentGateway || {};
+            document.getElementById('pg-enabled').checked = pg.enabled !== false;
+            document.getElementById('pg-provider').value = pg.provider || 'WISE';
+            document.getElementById('pg-environment').value = pg.environment || 'LIVE';
+            document.getElementById('pg-currency').value = pg.currency || 'SGD';
+            document.getElementById('pg-profile-id').value = pg.businessProfileId || '';
+            document.getElementById('pg-handle-url').value = pg.paymentHandleUrl || '';
+            document.getElementById('pg-paynow-uen').value = pg.payNowUen || '';
+
+            const apiTokenInput = document.getElementById('pg-api-token');
+            apiTokenInput.value = pg.encryptedApiToken || '';
+            if (pg.encryptedApiToken) {
+                document.getElementById('token-status-hint').innerText = "Current Token: Stored & Encrypted (AES-256). Type to overwrite.";
+            }
+
+            document.getElementById('pg-webhook-secret').value = pg.encryptedWebhookSecret || '';
+
+            const bank = pg.bankDetails || {};
+            document.getElementById('pg-bank-name').value = bank.bankName || '';
+            document.getElementById('pg-bank-account-name').value = bank.accountName || '';
+            document.getElementById('pg-bank-account-num').value = bank.accountNumber || '';
+
+            // Email & SMTP
+            const ec = data.emailConfig || {};
+            document.getElementById('email-enabled').checked = ec.enabled !== false;
+            document.getElementById('email-from').value = ec.fromEmail || '';
+            document.getElementById('email-from-name').value = ec.fromName || '';
+            document.getElementById('email-host').value = ec.smtpHost || '';
+            document.getElementById('email-port').value = ec.smtpPort || 587;
+            document.getElementById('email-username').value = ec.smtpUsername || '';
+            document.getElementById('email-password').value = ec.encryptedSmtpPassword || '';
+
+            // Branding
+            const br = data.branding || {};
+            document.getElementById('brand-name').value = br.brandName || data.tenantName || '';
+            document.getElementById('brand-portal-url').value = br.portalBaseUrl || '';
+            document.getElementById('brand-support-email').value = br.supportEmail || '';
+            document.getElementById('brand-footer-text').value = br.footerText || '';
+        }
+
+        window.handleSavePayment = async function (e) {
+            e.preventDefault();
+            const payload = {
+                paymentGateway: {
+                    enabled: document.getElementById('pg-enabled').checked,
+                    provider: document.getElementById('pg-provider').value,
+                    environment: document.getElementById('pg-environment').value,
+                    currency: document.getElementById('pg-currency').value,
+                    businessProfileId: document.getElementById('pg-profile-id').value,
+                    paymentHandleUrl: document.getElementById('pg-handle-url').value,
+                    payNowUen: document.getElementById('pg-paynow-uen').value,
+                    encryptedApiToken: document.getElementById('pg-api-token').value,
+                    encryptedWebhookSecret: document.getElementById('pg-webhook-secret').value,
+                    bankDetails: {
+                        bankName: document.getElementById('pg-bank-name').value,
+                        accountName: document.getElementById('pg-bank-account-name').value,
+                        accountNumber: document.getElementById('pg-bank-account-num').value
+                    }
+                }
+            };
+            await saveTenantPayload(payload, 'Payment gateway configuration saved & encrypted!');
+        };
+
+        window.handleSaveEmail = async function (e) {
+            e.preventDefault();
+            const payload = {
+                emailConfig: {
+                    enabled: document.getElementById('email-enabled').checked,
+                    fromEmail: document.getElementById('email-from').value,
+                    fromName: document.getElementById('email-from-name').value,
+                    smtpHost: document.getElementById('email-host').value,
+                    smtpPort: parseInt(document.getElementById('email-port').value) || 587,
+                    smtpUsername: document.getElementById('email-username').value,
+                    encryptedSmtpPassword: document.getElementById('email-password').value
+                }
+            };
+            await saveTenantPayload(payload, 'Email & SMTP settings saved & encrypted!');
+        };
+
+        window.handleSaveBranding = async function (e) {
+            e.preventDefault();
+            const payload = {
+                tenantName: document.getElementById('brand-name').value,
+                branding: {
+                    brandName: document.getElementById('brand-name').value,
+                    portalBaseUrl: document.getElementById('brand-portal-url').value,
+                    supportEmail: document.getElementById('brand-support-email').value,
+                    footerText: document.getElementById('brand-footer-text').value
+                }
+            };
+            await saveTenantPayload(payload, 'Tenant branding & profile updated!');
+        };
+
+        async function saveTenantPayload(payload, successMessage) {
+            try {
+                const res = await fetch(`/api/admin/tenants/${currentTenantId}/config`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    currentTenantData = await res.json();
+                    populateForm(currentTenantData);
+                    showToast(successMessage, 'success');
+                } else {
+                    showToast('Failed to save settings. Please verify details.', 'error');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Error communicating with server.', 'error');
+            }
+        }
+
+        window.sendTestEmail = async function () {
+            const recipient = (document.getElementById('test-email-recipient').value || '').trim();
+            const resultBox = document.getElementById('test-email-result');
+            const btn = document.getElementById('btn-test-email');
+
+            if (!recipient) {
+                alert('Please enter a recipient email address.');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-spin inline-block">⏳</span> Sending...`;
+
+            resultBox.className = "p-3 rounded-xl text-xs border font-medium bg-blue-50 text-blue-800 border-blue-200";
+            resultBox.innerText = `Attempting SMTP dispatch to ${recipient} using tenant encrypted credentials...`;
+            resultBox.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`/api/admin/tenants/${currentTenantId}/test-email`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ recipientEmail: recipient })
+                });
+
+                const data = await res.json();
+                if (res.ok && data.dispatched) {
+                    resultBox.className = "p-3 rounded-xl text-xs border font-medium bg-emerald-50 text-emerald-800 border-emerald-200";
+                    resultBox.innerHTML = `<strong>✅ Success!</strong> ${data.message} Dispatched to ${recipient}.`;
+                } else {
+                    resultBox.className = "p-3 rounded-xl text-xs border font-medium bg-amber-50 text-amber-900 border-amber-200";
+                    resultBox.innerHTML = `<strong>⚠️ Notice:</strong> ${data.message || 'Queued to audit log. Check SMTP credentials if direct delivery is required.'}`;
+                }
+            } catch (e) {
+                resultBox.className = "p-3 rounded-xl text-xs border font-medium bg-red-50 text-red-800 border-red-200";
+                resultBox.innerText = 'Failed to execute test email: ' + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Send Test';
+            }
+        };
+
+        window.toggleSecretVisibility = function (inputId) {
+            const el = document.getElementById(inputId);
+            if (el) {
+                el.type = el.type === 'password' ? 'text' : 'password';
+            }
+        };
+
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            c.className = `toast-msg p-4 rounded-2xl shadow-2xl text-xs font-bold border flex items-center gap-2 ${type === 'success' ? 'bg-slate-900 text-white border-slate-800' : 'bg-red-600 text-white border-red-700'
+                }`;
+            c.innerHTML = `<span>${type === 'success' ? '✓' : '⚠'}</span> <span>${msg}</span>`;
+            c.classList.remove('hidden');
+            setTimeout(() => c.classList.add('hidden'), 4000);
+        }
+    </script>
+</body>
+
+</html>

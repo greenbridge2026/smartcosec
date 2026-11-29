@@ -444,6 +444,9 @@
                         <option value="Low">Low</option>
                     </select>
                 </div>
+                <button onclick="deleteAllApplications()" class="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm ml-auto">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear All Applications
+                </button>
             </div>
 
             <!-- Table Container -->
@@ -923,7 +926,7 @@
             try {
                 const staffPromise = loadStaffList();
                 const countsPromise = fetchCounts();
-                const appPromise = fetch(`/api/applications?tab=${encodeURIComponent(tab)}`).then(r => r.ok ? r.json() : []);
+                const appPromise = fetch(`/api/applications?tab=${encodeURIComponent(tab)}${tab === 'all' ? '&all=true' : ''}`).then(r => r.ok ? r.json() : []);
 
                 const [_, __, apps] = await Promise.all([staffPromise, countsPromise, appPromise]);
                 allApplications = apps || [];
@@ -1062,13 +1065,10 @@
                 return `
                 <tr class="hover:bg-slate-50/80 transition-colors group">
                     <td class="px-6 py-4">
-                        <div class="font-bold text-slate-900 text-sm">${app.business || 'Singapore Pte Ltd'}</div>
                         <div class="font-bold text-slate-900 text-sm">${escapeHtml(sanitizeApplicantText(app.business, 'Singapore Pte Ltd'))}</div>
                         <div class="text-[11px] text-slate-400">Incorporation Service</div>
                     </td>
                     <td class="px-6 py-4">
-                        <div class="font-bold text-slate-800 text-xs">${app.client || 'Applicant'}</div>
-                        <div class="text-[11px] text-slate-400 font-medium">${app.date || ''}</div>
                         <div class="font-bold text-slate-800 text-xs">${escapeHtml(sanitizeApplicantText(app.client, 'Applicant'))}</div>
                         <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(app.date || '')}</div>
                     </td>
@@ -1090,6 +1090,9 @@
                             <button onclick="openReviewModal('${appId}')" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1">
                                 <i data-lucide="eye" class="w-3.5 h-3.5"></i> Review Details
                             </button>
+                            <button onclick="deleteSingleApplication('${appId}', '${(app.business || 'Application').replace(/'/g, "\\'")}')" class="p-2 bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 hover:border-red-200 rounded-xl transition-all" title="Delete Application">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
                         </div>
                     </td>
                 </tr>`;
@@ -1097,6 +1100,50 @@
 
             if (window.lucide) lucide.createIcons();
         }
+
+        // --- DELETE APPLICATIONS LOGIC ---
+        window.deleteSingleApplication = async function (appId, businessName) {
+            if (!confirm(`Are you sure you want to permanently delete application for "${businessName}" (${appId})?`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/applications/${encodeURIComponent(appId)}`, {
+                    method: 'DELETE'
+                });
+                if (res.ok) {
+                    allApplications = allApplications.filter(a => a.id !== appId && a.rawId !== appId);
+                    filterApplications();
+                } else {
+                    alert('Failed to delete application.');
+                }
+            } catch (e) {
+                console.error('Error deleting application:', e);
+                alert('Network error while deleting application.');
+            }
+        };
+
+        window.deleteAllApplications = async function () {
+            if (!confirm('Are you sure you want to PERMANENTLY DELETE ALL applications?\nThis action cannot be undone.')) {
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/applications/all', {
+                    method: 'DELETE'
+                });
+                if (res.ok) {
+                    allApplications = [];
+                    filterApplications();
+                    alert('All applications deleted successfully.');
+                } else {
+                    alert('Failed to delete all applications.');
+                }
+            } catch (e) {
+                console.error('Error deleting all applications:', e);
+                alert('Network error while deleting applications.');
+            }
+        };
 
         // --- REVIEW MODAL LOGIC ---
         window.openReviewModal = async function (appId) {
