@@ -21,7 +21,7 @@ window.addEventListener('storage', (e) => {
 });
 
 // Background sync function
-window.initAppSeqMap = async function() {
+window.initAppSeqMap = async function () {
     try {
         const token = localStorage.getItem('token');
         const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
@@ -160,10 +160,10 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     const urlParams = new URLSearchParams(window.location.search);
-    const isNewClient = localStorage.getItem('is_new_client') === 'true' || 
-                        localStorage.getItem('globalisor_is_new_client') === 'true' || 
-                        urlParams.get('is_new') === 'true' || 
-                        urlParams.get('tab') === 'onboarding';
+    const isNewClient = localStorage.getItem('is_new_client') === 'true' ||
+        localStorage.getItem('globalisor_is_new_client') === 'true' ||
+        urlParams.get('is_new') === 'true' ||
+        urlParams.get('tab') === 'onboarding';
 
     const SIDEBAR_SVGS = {
         'home': `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 group-hover:text-slate-900 transition-colors flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
@@ -317,7 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Set active navigation highlight
-    window.updateClientSidebarActive = function(tabId) {
+    window.updateClientSidebarActive = function (tabId) {
         document.querySelectorAll('#left-sidebar a, #left-sidebar button').forEach(el => {
             if (el.id === 'nav-' + tabId) {
                 el.classList.add('bg-blue-50', 'text-blue-600');
@@ -355,7 +355,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ---- Client Notification Bell Logic ----
     window._clientNotifications = [];
 
-    window._clientFormatNotifMessage = function(msg) {
+    window._clientFormatNotifMessage = function (msg) {
         if (!msg) return "";
         const colonIdx = msg.indexOf(':');
         if (colonIdx !== -1) {
@@ -367,7 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (parsed && typeof parsed.text === 'string') {
                         return prefix + " " + parsed.text;
                     }
-                } catch (e) {}
+                } catch (e) { }
             }
         }
         if (msg.startsWith('{') && msg.endsWith('}')) {
@@ -376,12 +376,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (parsed && typeof parsed.text === 'string') {
                     return parsed.text;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
         return msg;
     };
 
-    window._clientToggleBell = function(e) {
+    window._clientToggleBell = function (e) {
         e.stopPropagation();
         const dd = document.getElementById('client-notif-dropdown');
         if (!dd) return;
@@ -394,18 +394,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    window._clientCloseBell = function() {
+    window._clientCloseBell = function () {
         const dd = document.getElementById('client-notif-dropdown');
         if (dd) dd.style.display = 'none';
     };
 
-    window._clientMarkAllRead = async function(e) {
+    window._clientMarkAllRead = async function (e) {
         e.stopPropagation();
         try {
             const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
             const clientId = auth.id || auth.userId || '';
             if (clientId) await fetch(`/api/notifications/read-all?clientId=${clientId}`, { method: 'POST' });
-        } catch(err) {}
+        } catch (err) { }
         const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
         const clientId = auth.id || auth.userId || '';
         window._clientNotifications = window._clientNotifications.map(n => {
@@ -418,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window._clientRenderNotifications();
     };
 
-    window._clientRenderNotifications = function() {
+    window._clientRenderNotifications = function () {
         const list = document.getElementById('client-notif-list');
         const badge = document.getElementById('client-notif-badge');
         if (!list) return;
@@ -454,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     };
 
-    window._clientNotifClick = async function(id, link) {
+    window._clientNotifClick = async function (id, link) {
         const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
         const clientId = auth.id || auth.userId || '';
         if (id) {
@@ -464,7 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ notifId: id, clientId: clientId })
                 });
-            } catch(e) {}
+            } catch (e) { }
             const n = window._clientNotifications.find(n => n.id === id);
             if (n) {
                 if (!n.readBy) n.readBy = [];
@@ -482,7 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    window._clientFetchUnreadMessagesCount = async function() {
+    window._clientFetchUnreadMessagesCount = async function () {
         try {
             const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
             const clientId = auth.id || auth.userId || '';
@@ -517,10 +517,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     badge.style.display = 'none';
                 }
             }
-        } catch(e) {}
+        } catch (e) { }
     };
 
-    window._clientFetchNotifications = async function() {
+    window._clientFetchNotifications = async function () {
         try {
             const auth = JSON.parse(localStorage.getItem('client_auth') || '{}');
             const clientId = auth.id || auth.userId || '';
@@ -532,7 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 window._clientNotifications = Array.isArray(data) ? data : (data.notifications || []);
                 window._clientRenderNotifications();
             }
-        } catch(e) {}
+        } catch (e) { }
         window._clientFetchUnreadMessagesCount();
     };
 
@@ -559,11 +559,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const wsHost = location.host;
             const ws = new WebSocket(`${wsProtocol}//${wsHost}/api/ws/chat?userId=${encodeURIComponent(clientId)}&role=client`);
 
-            ws.onopen = function() {
+            ws.onopen = function () {
                 clientWsReconnectDelay = 2000;
             };
 
-            ws.onmessage = function(evt) {
+            ws.onmessage = function (evt) {
                 try {
                     const msg = JSON.parse(evt.data);
                     if (msg.type === 'notification' || msg.type === 'new_notification' || msg.type === 'new_message' || msg.type === 'chat_message') {
@@ -577,9 +577,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                             // Strict Client Isolation: Only accept notifications meant for this client
                             const isForMe = (myId && target === myId) ||
-                                            (myEmail && target === myEmail) ||
-                                            target === 'client' ||
-                                            target === 'all';
+                                (myEmail && target === myEmail) ||
+                                target === 'client' ||
+                                target === 'all';
                             if (!isForMe) return;
 
                             const isMessageFromMe = notif.type === 'message' && notif.message && notif.message.startsWith(myName + ':');
@@ -599,20 +599,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                     }
                     window._clientFetchUnreadMessagesCount();
-                } catch(e) {}
+                } catch (e) { }
             };
 
-            ws.onclose = function() {
+            ws.onclose = function () {
                 if (clientWsReconnectTimeout) clearTimeout(clientWsReconnectTimeout);
                 const jitter = Math.floor(Math.random() * 1000);
                 clientWsReconnectTimeout = setTimeout(initClientSidebarWs, Math.min(clientWsReconnectDelay + jitter, 30000));
                 clientWsReconnectDelay = Math.min(clientWsReconnectDelay * 2, 30000);
             };
 
-            ws.onerror = function() {
-                try { ws.close(); } catch(e) {}
+            ws.onerror = function () {
+                try { ws.close(); } catch (e) { }
             };
-        } catch(e) {}
+        } catch (e) { }
     }
 
     if (!window._clientWsConnected) {
@@ -621,7 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-window.toggleMobileSidebar = function() {
+window.toggleMobileSidebar = function () {
     const sidebar = document.getElementById('left-sidebar');
     const overlay = document.getElementById('sidebar-overlay');
     if (sidebar && overlay) {
@@ -636,13 +636,13 @@ window.toggleMobileSidebar = function() {
     }
 };
 
-window.toggleDesktopSidebar = function() {
+window.toggleDesktopSidebar = function () {
     document.body.classList.toggle('sidebar-collapsed');
     const isCollapsed = document.body.classList.contains('sidebar-collapsed');
     localStorage.setItem('sidebar_collapsed', isCollapsed ? 'true' : 'false');
 };
 
-window._clientToggleAI = function(e) {
+window._clientToggleAI = function (e) {
     if (e) e.stopPropagation();
     if (typeof window.toggleAIAssistant === 'function') {
         window.toggleAIAssistant();
@@ -651,7 +651,7 @@ window._clientToggleAI = function(e) {
     }
 };
 
-window.logout = function() {
+window.logout = function () {
     localStorage.removeItem('client_auth');
     localStorage.removeItem('token');
     localStorage.removeItem('globalisor_master_v3');
