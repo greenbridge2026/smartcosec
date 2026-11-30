@@ -1272,13 +1272,21 @@
                         badgeEl.innerText = `🟡 Similar: ${simName}`;
                         badgeEl.title = data.message || '';
                         if (alertEl) {
-                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block space-y-1';
+                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mt-2 block space-y-1.5';
                             alertEl.innerHTML = `
                                 <div class="font-bold flex items-center gap-1.5 text-amber-900">
                                     <span>⚠️</span> <span>ACRA Similarity Detected:</span>
                                 </div>
-                                <div>${data.message || `Similar entity '${simName}' found.`}</div>
-                                <div class="text-[10px] text-amber-700 font-mono">Conflicting UEN: ${data.similarUen || 'N/A'} • Rule: ACRA Section 27(1)(a)</div>
+                                <div class="text-xs text-amber-950 bg-amber-100/70 p-2.5 rounded-lg border border-amber-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
+                                    <span>Matched Entity: <strong class="text-amber-900">${escapeHtml(simName)}</strong></span>
+                                    ${data.similarityReason ? `<span class="text-[10px] px-2 py-0.5 rounded bg-white text-amber-800 border border-amber-300 font-bold">${escapeHtml(data.similarityReason)}</span>` : ''}
+                                </div>
+                                <div class="text-[11px] text-amber-800">${escapeHtml(data.message || 'A similar company name is already registered in Singapore registry. ACRA approval may require referral or consent.')}</div>
+                                <div class="text-[10px] text-amber-700 font-mono pt-1.5 border-t border-amber-200/60 flex flex-wrap items-center gap-3">
+                                    <span>Conflicting UEN: <strong class="font-bold text-amber-900">${escapeHtml(data.similarUen || 'On file')}</strong></span>
+                                    ${data.similarStatus ? `<span>Status: <strong class="text-amber-900">${escapeHtml(data.similarStatus)}</strong></span>` : ''}
+                                    <span>Rule: ACRA Section 27(1)(a)</span>
+                                </div>
                             `;
                             alertEl.classList.remove('hidden');
                         }
@@ -1288,7 +1296,7 @@
                         badgeEl.title = data.message || '';
                         if (alertEl) {
                             alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block';
-                            alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${data.message}`;
+                            alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${escapeHtml(data.message)}`;
                             alertEl.classList.remove('hidden');
                         }
                     } else {
@@ -1297,13 +1305,20 @@
                         badgeEl.innerText = conflictName ? `🔴 Taken (${conflictName})` : '🔴 Taken / In Use';
                         badgeEl.title = data.message || '';
                         if (alertEl) {
-                            alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-2.5 rounded-xl border border-red-200 mt-2 block space-y-1';
+                            alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-3 rounded-xl border border-red-200 mt-2 block space-y-1.5';
                             alertEl.innerHTML = `
                                 <div class="font-bold flex items-center gap-1.5 text-red-900">
                                     <span>🔴</span> <span>Identical / Base Name Conflict:</span>
                                 </div>
-                                <div>${data.message || `An entity with this name is already registered.`}</div>
-                                <div class="text-[10px] text-red-700 font-mono">UEN: ${data.matchedUen || 'N/A'} • Status: ${data.matchedStatus || 'Registered'}</div>
+                                <div class="text-xs text-red-950 bg-red-100/70 p-2.5 rounded-lg border border-red-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
+                                    <span>Matched Entity: <strong class="text-red-900">${escapeHtml(conflictName || 'Existing Registered Entity')}</strong></span>
+                                </div>
+                                <div class="text-[11px] text-red-800">${escapeHtml(data.message || 'An entity with this name is already registered in Singapore.')}</div>
+                                <div class="text-[10px] text-red-700 font-mono pt-1.5 border-t border-red-200/60 flex flex-wrap items-center gap-3">
+                                    <span>Conflicting UEN: <strong class="font-bold text-red-900">${escapeHtml(data.matchedUen || 'On file')}</strong></span>
+                                    <span>Status: <strong class="text-red-900">${escapeHtml(data.matchedStatus || 'Registered')}</strong></span>
+                                    <span>Rule: ACRA Section 27(1)(a)</span>
+                                </div>
                             `;
                             alertEl.classList.remove('hidden');
                         }
