@@ -233,7 +233,7 @@
             style.textContent = `
                 .staff-sticky-container {
                     position: fixed;
-                    z-index: 99990;
+                    z-index: 9000;
                     font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                     box-sizing: border-box;
                     user-select: none;

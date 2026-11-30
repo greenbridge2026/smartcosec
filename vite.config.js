@@ -88,6 +88,7 @@ export default defineConfig(({ mode }) => {
           adminStaffIdCards: resolve(__dirname, 'admin/staff-id-cards.html'),
           adminAttendance: resolve(__dirname, 'admin/attendance.html'),
           verifyStaff: resolve(__dirname, 'verify-staff.html'),
+          superadmin: resolve(__dirname, 'superadmin.html'),
         },
       },
     },
