@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="/payment-gate.js"></script>
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
     <script>
         if (!localStorage.getItem('admin_auth') && !localStorage.getItem('staff_auth')) window.location.href = '/admin';
@@ -156,7 +157,10 @@
         </div>
 
         <!-- Steps -->
-        <div class="overflow-y-auto flex-1 p-6 space-y-4" id="modal-steps"></div>
+        <div class="overflow-y-auto flex-1 p-6 space-y-4">
+            <div id="admin-ob-payment-gate"></div>
+            <div id="modal-steps" class="space-y-4"></div>
+        </div>
     </div>
 </div>
 
@@ -375,6 +379,19 @@
         }).join('');
 
 
+
+        if (typeof window.renderOnboardingPaymentGate === 'function') {
+            const authObj = JSON.parse(localStorage.getItem('admin_auth') || localStorage.getItem('staff_auth') || '{}');
+            window.renderOnboardingPaymentGate(document.getElementById('admin-ob-payment-gate'), currentRecord, {
+                getHeaders,
+                decidedBy: authObj.name || 'Admin',
+                onUpdated: async (updated) => {
+                    await loadData();
+                    const fresh = allRecords.find(r => r.id === (updated?.id || currentRecord.id));
+                    if (fresh) { currentRecord = fresh; openDetail(fresh.id); }
+                }
+            });
+        }
 
         document.getElementById('detail-modal').classList.remove('hidden');
         if (window.lucide) lucide.createIcons();

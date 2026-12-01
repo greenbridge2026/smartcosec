@@ -12,6 +12,7 @@
         rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="/payment-gate.js"></script>
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
     <script>
         // Authentication Check
@@ -446,7 +447,8 @@
                         <option value="Low">Low</option>
                     </select>
                 </div>
-                <button onclick="deleteAllApplications()" class="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm ml-auto">
+                <button onclick="deleteAllApplications()"
+                    class="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm ml-auto">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear All Applications
                 </button>
             </div>
@@ -464,6 +466,8 @@
                                 Assigned Staff</th>
                             <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status
                             </th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment
+                                Status</th>
                             <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                                 Priority</th>
                             <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">ACRA
@@ -475,7 +479,7 @@
                     </thead>
                     <tbody id="applications-table-body" class="divide-y divide-slate-100">
                         <tr>
-                            <td colspan="7" class="p-10 text-center">
+                            <td colspan="8" class="p-10 text-center">
                                 <div class="flex flex-col items-center justify-center py-6">
                                     <div class="relative w-20 h-20 mb-4 flex items-center justify-center">
                                         <div
@@ -530,29 +534,52 @@
                 <div class="flex items-center gap-4">
                     <div
                         class="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner flex-shrink-0">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-400" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+                            <path d="M9 22v-4h6v4" />
+                            <path d="M8 6h.01" />
+                            <path d="M16 6h.01" />
+                            <path d="M12 6h.01" />
+                            <path d="M12 10h.01" />
+                            <path d="M12 14h.01" />
+                            <path d="M16 10h.01" />
+                            <path d="M16 14h.01" />
+                            <path d="M8 10h.01" />
+                            <path d="M8 14h.01" />
+                        </svg>
                     </div>
                     <div>
                         <div class="flex items-center gap-2.5 flex-wrap">
-                            <h3 id="modal-company-title" class="text-lg font-bold tracking-tight text-white">Company Details</h3>
+                            <h3 id="modal-company-title" class="text-lg font-bold tracking-tight text-white">Company
+                                Details</h3>
                             <span id="modal-app-ref-badge"
                                 class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-blue-500/20 text-blue-300 border border-blue-400/30 font-mono">APP</span>
                             <span id="modal-status-badge"
-                                class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Under Review</span>
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Under
+                                Review</span>
                             <span id="modal-aml-header-badge"
-                                class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-slate-500/20 text-slate-300 border border-slate-400/30">AML: PENDING SCAN</span>
+                                class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-slate-500/20 text-slate-300 border border-slate-400/30">AML:
+                                PENDING SCAN</span>
                         </div>
-                        <p id="modal-applicant-subtitle" class="text-xs text-slate-300 mt-1 font-medium">Applicant: ...</p>
+                        <p id="modal-applicant-subtitle" class="text-xs text-slate-300 mt-1 font-medium">Applicant: ...
+                        </p>
                     </div>
                 </div>
                 <button onclick="closeReviewModal()"
                     class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
                 </button>
             </div>
 
             <!-- Modal Body (Tabs + Content) -->
-            <div class="overflow-y-auto flex-1 p-6 md:p-8 space-y-6 custom-scrollbar bg-slate-50/70" id="modal-content-area">
+            <div class="overflow-y-auto flex-1 p-6 md:p-8 space-y-6 custom-scrollbar bg-slate-50/70"
+                id="modal-content-area">
                 <!-- Content injected dynamically -->
             </div>
 
@@ -560,18 +587,42 @@
             <div
                 class="px-8 py-4 bg-white border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4">
                 <div class="flex items-center gap-2 text-xs text-slate-500 font-medium">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 flex-shrink-0"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                        <path d="m9 12 2 2 4-4" />
+                    </svg>
                     <span>Incorporation application review for compliance officer assignment and approval.</span>
                 </div>
                 <div class="flex items-center gap-2.5 w-full md:w-auto">
+                    <button onclick="openAppPaymentGate()"
+                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect width="20" height="14" x="2" y="5" rx="2" />
+                            <line x1="2" x2="22" y1="10" y2="10" />
+                        </svg>
+                        Initiate Payment
+                    </button>
                     <button onclick="openRejectReasonSection()"
                         class="px-4 py-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="m15 9-6 6" />
+                            <path d="m9 9 6 6" />
+                        </svg>
                         Needs Revision
                     </button>
                     <button onclick="openApproveStaffSection()"
                         class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
                         Approve & Assign
                     </button>
                     <button onclick="closeReviewModal()"
@@ -590,7 +641,13 @@
             <div class="flex justify-between items-center pb-3 border-b border-slate-100">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-600" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <polyline points="16 11 18 13 22 9" />
+                        </svg>
                     </div>
                     <div>
                         <h4 class="font-bold text-slate-900 text-base">Approve & Assign Staff</h4>
@@ -598,7 +655,11 @@
                     </div>
                 </div>
                 <button onclick="closeApproveStaffSection()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
                 </button>
             </div>
 
@@ -646,7 +707,10 @@
                     class="flex-1 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
                 <button id="btn-confirm-approve" onclick="executeApplicationApproval()"
                     class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Confirm Approval
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg> Confirm Approval
                 </button>
             </div>
         </div>
@@ -659,7 +723,13 @@
             <div class="flex justify-between items-center pb-3 border-b border-slate-100">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-red-600" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
                     </div>
                     <div>
                         <h4 class="font-bold text-slate-900 text-base">Return for Revision</h4>
@@ -667,7 +737,11 @@
                     </div>
                 </div>
                 <button onclick="closeRejectReasonSection()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
                 </button>
             </div>
 
@@ -685,7 +759,11 @@
                     class="flex-1 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
                 <button id="btn-confirm-reject" onclick="executeApplicationRejection()"
                     class="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md shadow-red-500/20 flex items-center justify-center gap-2 cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Send Revision Request
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13" />
+                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg> Send Revision Request
                 </button>
             </div>
         </div>
@@ -878,7 +956,7 @@
         function renderSmartTableLoader() {
             return `
                 <tr>
-                    <td colspan="7" class="p-10 text-center">
+                    <td colspan="8" class="p-10 text-center">
                         <div class="flex flex-col items-center justify-center py-6">
                             <!-- Smart Dual-Orbit Hologram Spinner -->
                             <div class="relative w-20 h-20 mb-4 flex items-center justify-center">
@@ -1039,7 +1117,7 @@
         function renderTable(data) {
             const tbody = document.getElementById('applications-table-body');
             if (!data || data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="p-12 text-center text-slate-400 italic">No applications found matching criteria.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="p-12 text-center text-slate-400 italic">No applications found matching criteria.</td></tr>`;
                 return;
             }
 
@@ -1083,6 +1161,7 @@
                         </span>
                     </td>
                     <td class="px-6 py-4">${statusBadge}</td>
+                    <td class="px-6 py-4">${typeof window.renderPaymentStatusBadge === 'function' ? window.renderPaymentStatusBadge(app) : '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-slate-100 text-slate-500">Not Set</span>'}</td>
                     <td class="px-6 py-4">
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${app.priority === 'High' || app.priority === 'Urgent' ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-slate-100 text-slate-600'}">${app.priority || 'Normal'}</span>
                     </td>
@@ -1785,11 +1864,34 @@
                 </div>
             `;
 
-            document.getElementById("modal-content-area").innerHTML = contentHtml;
+            const showPaymentGate = app.paymentDecision && app.paymentDecision !== 'NOT_SET';
+            document.getElementById("modal-content-area").innerHTML = `<div id="admin-app-payment-gate" class="${showPaymentGate ? '' : 'hidden'} mb-6"></div>` + contentHtml;
+            if (typeof window.renderOnboardingPaymentGate === 'function') {
+                const authObj = JSON.parse(localStorage.getItem('admin_auth') || '{}');
+                window.renderOnboardingPaymentGate(document.getElementById('admin-app-payment-gate'), app, {
+                    apiBase: `/api/admin/applications/${app.id || app.rawId}`,
+                    getHeaders: () => {
+                        const tok = authObj.token || '';
+                        return tok ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok } : { 'Content-Type': 'application/json' };
+                    },
+                    decidedBy: authObj.name || authObj.email || 'Admin',
+                    onUpdated: async () => {
+                        if (typeof fetchApplications === 'function') await fetchApplications();
+                        openReviewModal(app.id || app.rawId);
+                    }
+                });
+            }
             if (window.lucide) {
-                try { lucide.createIcons(); } catch (e) {}
+                try { lucide.createIcons(); } catch (e) { }
             }
         }
+
+        window.openAppPaymentGate = function () {
+            const el = document.getElementById('admin-app-payment-gate');
+            if (!el) return;
+            el.classList.remove('hidden');
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
 
         // --- APPROVE FLOW ---
         window.openApproveStaffSection = function () {
@@ -1929,7 +2031,7 @@
                 indicator.innerHTML = `${getModalSvg('loader-2', 'w-4 h-4 text-blue-600')}<span class="text-xs font-bold text-slate-700">Screening all application officers in MongoDB Atlas...</span>`;
             }
             if (window.lucide) {
-                try { lucide.createIcons(); } catch (e) {}
+                try { lucide.createIcons(); } catch (e) { }
             }
 
             const t0 = performance.now();
@@ -2101,7 +2203,7 @@
                     btn.innerHTML = `${getModalSvg('sparkles', 'w-3.5 h-3.5')}<span>Re-Screen Officers</span>`;
                 }
                 if (window.lucide) {
-                    try { lucide.createIcons(); } catch (e) {}
+                    try { lucide.createIcons(); } catch (e) { }
                 }
             }
         };

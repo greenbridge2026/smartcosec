@@ -220,6 +220,9 @@ async function fetchData() {
             fetch(`/api/clients/${state.user.id}/invoices`).then(async iRes => {
                 if (iRes.ok) state.invoices = await iRes.json();
             }),
+            fetch(`/api/onboarding/client/${state.user.id}`).then(async oRes => {
+                if (oRes.ok) state.onboarding = await oRes.json();
+            }).catch(() => {}),
             fetchClientTasks(),
             window.fetchClientDocuments(),
             fetch('/api/kyc').then(async kRes => {
@@ -7252,46 +7255,113 @@ window.renderProfile = renderProfile;
 window.renderCompanyDetailView = renderProfile;
 
 function renderBilling(container) {
+    const ob = state.onboarding || null;
+    const pendingPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PENDING';
+    const paidPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PAID';
+    const deferredPreAcra = ob && ob.paymentDecision === 'COLLECT_LATER';
+    const totalPending = (state.invoices || [])
+        .filter(inv => String(inv.status || '').toLowerCase() !== 'paid')
+        .reduce((sum, inv) => sum + (parseFloat(inv.totalAmount) || parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0), 0);
+    const totalPaid = (state.invoices || [])
+        .filter(inv => String(inv.status || '').toLowerCase() === 'paid')
+        .reduce((sum, inv) => sum + (parseFloat(inv.totalAmount) || parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0), 0);
+
+    const preAcraCard = pendingPreAcra ? `
+        <div class="premium-card border-2 border-amber-300 bg-amber-50/60 p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-amber-600 text-white">Action Required Before ACRA Registration</span>
+                    <h3 class="text-lg font-extrabold text-slate-900 mt-2">Incorporation & Service Fee Payment</h3>
+                    <p class="text-xs text-slate-600 mt-0.5">${ob.paymentNotes ? ob.paymentNotes : 'Your documents are approved. Complete this payment so our team can proceed with official ACRA company registration.'}</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Total Due</div>
+                    <div class="text-2xl font-extrabold text-slate-900">${ob.paymentCurrency || 'SGD'} ${Number(ob.paymentTotalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl border border-amber-200 overflow-hidden">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase">
+                        <tr>
+                            <th class="px-4 py-2.5">Service</th>
+                            <th class="px-4 py-2.5">Details</th>
+                            <th class="px-4 py-2.5 text-right">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${(ob.paymentItems || []).map(it => `
+                            <tr>
+                                <td class="px-4 py-2.5 font-bold text-slate-900">${it.serviceName || 'Service'}</td>
+                                <td class="px-4 py-2.5 text-slate-500">${it.description || '—'}</td>
+                                <td class="px-4 py-2.5 font-bold text-slate-900 text-right">${ob.paymentCurrency || 'SGD'} ${Number(it.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex justify-end">
+                <button type="button" onclick="confirmClientOnboardingPayment('${ob.id}')" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/20 transition-all cursor-pointer">
+                    Pay Now & Proceed to ACRA Filing
+                </button>
+            </div>
+        </div>
+    ` : paidPreAcra ? `
+        <div class="premium-card border border-emerald-200 bg-emerald-50/60 p-5 flex items-center justify-between gap-4">
+            <div>
+                <div class="text-xs font-extrabold text-emerald-800 uppercase">Payment Confirmed</div>
+                <div class="text-sm font-bold text-slate-900 mt-0.5">Your payment of ${ob.paymentCurrency || 'SGD'} ${Number(ob.paymentTotalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been received. Your application is cleared for ACRA registration.</div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase bg-emerald-600 text-white shrink-0">Ready for ACRA</span>
+        </div>
+    ` : deferredPreAcra ? `
+        <div class="premium-card border border-blue-200 bg-blue-50/50 p-5 flex items-center justify-between gap-4">
+            <div>
+                <div class="text-xs font-extrabold text-blue-800 uppercase">ACRA Registration In Progress</div>
+                <div class="text-sm font-bold text-slate-900 mt-0.5">Payment has been approved for deferred billing. Our team is proceeding with ACRA registration.</div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase bg-blue-600 text-white shrink-0">Cleared for ACRA</span>
+        </div>
+    ` : '';
+
     container.innerHTML = `
-        <div class="space-y-10">
+        <div class="space-y-8">
+            ${preAcraCard}
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <!-- Billing Stats -->
                 <div class="premium-card bg-blue-600 text-white border-none p-8 flex flex-col justify-between">
                     <div>
-                        <p class="text-blue-100 text-[10px] font-bold uppercase tracking-widest mb-2">Next Renewal</p>
-                        <h2 class="text-3xl font-extrabold mb-1">SGD 3,000.00</h2>
-                        <p class="text-xs text-blue-200">Due in 15 days</p>
+                        <p class="text-blue-100 text-[10px] font-bold uppercase tracking-widest mb-2">Outstanding Balance</p>
+                        <h2 class="text-3xl font-extrabold mb-1">SGD ${totalPending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h2>
+                        <p class="text-xs text-blue-200">${totalPending > 0 ? 'Pending invoice payment' : 'All invoices settled'}</p>
                     </div>
-                    <button class="mt-8 w-full py-3 bg-white text-blue-600 rounded-xl font-bold text-sm hover:bg-blue-50 transition-all">Pay Now</button>
+                    ${pendingPreAcra ? `<button type="button" onclick="confirmClientOnboardingPayment('${ob.id}')" class="mt-8 w-full py-3 bg-white text-blue-600 rounded-xl font-bold text-sm hover:bg-blue-50 transition-all cursor-pointer">Pay Now</button>` : ''}
                 </div>
                 <div class="premium-card p-8">
-                    <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-2">Year to Date Spent</p>
-                    <h2 class="text-3xl font-extrabold text-slate-900">SGD 4,315.00</h2>
+                    <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-2">Total Paid</p>
+                    <h2 class="text-3xl font-extrabold text-slate-900">SGD ${totalPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h2>
                     <div class="flex items-center gap-2 mt-2 text-emerald-600 text-xs font-bold">
-                        <i data-lucide="trending-up" class="w-3 h-3"></i> 12% vs last year
+                        <i data-lucide="check-circle" class="w-3 h-3"></i> Verified Transactions
                     </div>
                 </div>
                 <div class="premium-card p-8">
                     <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-2">Saved Payment Methods</p>
                     <div class="flex items-center gap-4 mt-2">
                         <div class="w-10 h-7 bg-slate-100 rounded-md border border-slate-200 flex items-center justify-center font-bold text-[10px]">VISA</div>
-                        <div class="text-sm font-bold text-slate-800">•••• 9012</div>
+                        <div class="text-sm font-bold text-slate-800">PayNow / Bank / Card</div>
                     </div>
-                    <button class="text-xs font-bold text-blue-600 uppercase tracking-widest mt-6 hover:underline">Manage Methods</button>
                 </div>
             </div>
 
             <!-- Invoices Table -->
             <div class="premium-card p-0 overflow-hidden">
                 <div class="p-8 border-b border-slate-50 flex justify-between items-center">
-                    <h3 class="text-xl font-extrabold text-slate-900">Recent Transactions</h3>
-                    <button class="text-xs font-bold text-slate-400 uppercase tracking-widest border border-slate-200 px-4 py-2 rounded-lg hover:bg-slate-50 transition-all">Export History</button>
+                    <h3 class="text-xl font-extrabold text-slate-900">Invoices & Transactions</h3>
                 </div>
                 <table class="w-full text-left">
                     <thead class="bg-slate-50/50">
                         <tr>
                             <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Invoice ID</th>
-                            <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Description</th>
+                            <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Services / Description</th>
                             <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date</th>
                             <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Amount</th>
                             <th class="px-8 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center">Status</th>
@@ -7299,26 +7369,78 @@ function renderBilling(container) {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-50">
-                        ${state.invoices.map(inv => `
+                        ${(state.invoices || []).length === 0 ? `
+                            <tr><td colspan="6" class="px-8 py-8 text-center text-sm text-slate-400">No invoices yet.</td></tr>
+                        ` : (state.invoices || []).map(inv => {
+                            const isPaid = String(inv.status || '').toLowerCase() === 'paid';
+                            const itemLines = Array.isArray(inv.items) && inv.items.length > 0
+                                ? `<div class="text-[11px] text-slate-400 mt-1">${inv.items.map(it => `${it.serviceName}: ${inv.currency || 'SGD'} ${Number(it.amount || 0).toFixed(2)}`).join(' • ')}</div>`
+                                : '';
+                            return `
                             <tr class="hover:bg-slate-50/30 transition-colors">
-                                <td class="px-8 py-6 font-bold text-slate-900">${inv.id}</td>
-                                <td class="px-8 py-6 text-sm text-slate-500">${inv.service}</td>
-                                <td class="px-8 py-6 text-sm text-slate-500">${inv.date}</td>
-                                <td class="px-8 py-6 font-bold text-slate-900">${inv.amount}</td>
+                                <td class="px-8 py-6 font-bold text-slate-900 text-xs font-mono">${inv.id}</td>
+                                <td class="px-8 py-6 text-sm text-slate-700">
+                                    <div class="font-semibold">${inv.description || inv.service || 'Corporate Service'}</div>
+                                    ${itemLines}
+                                </td>
+                                <td class="px-8 py-6 text-sm text-slate-500">${inv.date || '—'}</td>
+                                <td class="px-8 py-6 font-bold text-slate-900">${inv.amount || `${inv.currency || 'SGD'} ${Number(inv.totalAmount || 0).toFixed(2)}`}</td>
                                 <td class="px-8 py-6 text-center">
-                                    <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase ${inv.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-amber-50 text-amber-600 border border-amber-100'}">${inv.status}</span>
+                                    <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase ${isPaid ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-amber-50 text-amber-600 border border-amber-100'}">${inv.status || 'Pending'}</span>
                                 </td>
                                 <td class="px-8 py-6 text-right">
-                                    <button class="p-2 text-slate-400 hover:text-blue-600 transition-colors"><i data-lucide="download"></i></button>
+                                    ${!isPaid && (inv.requirementId || inv.onboardingId) ? `<button type="button" onclick="confirmClientPayment('${inv.requirementId || ''}', '${inv.onboardingId || ''}')" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer">Pay Now</button>` : `<span class="text-xs text-slate-400 font-semibold">${isPaid ? 'Settled' : '—'}</span>`}
                                 </td>
-                            </tr>
-                        `).join('')}
+                            </tr>`;
+                        }).join('')}
                     </tbody>
                 </table>
             </div>
         </div>
     `;
+    if (window.lucide) window.lucide.createIcons();
 }
+
+window.confirmClientPayment = async function (requirementId, onboardingId) {
+    const endpoint = requirementId
+        ? `/api/admin/applications/${requirementId}/payment-confirm`
+        : (onboardingId ? `/api/onboarding/${onboardingId}/payment-confirm` : null);
+    if (!endpoint) return;
+    const method = prompt('Select / Enter Payment Method (e.g. PayNow, Bank Transfer, Credit Card):', 'PayNow') || 'PayNow';
+    const ref = prompt('Enter Payment Reference / Transaction ID (optional):', '') || '';
+    try {
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                paymentMethod: method,
+                paymentReference: ref,
+                confirmedBy: state.user?.name || state.user?.email || 'Client'
+            })
+        });
+        if (res.ok) {
+            if (state.user?.id) {
+                const [iRes, oRes] = await Promise.all([
+                    fetch(`/api/clients/${state.user.id}/invoices`),
+                    fetch(`/api/onboarding/client/${state.user.id}`)
+                ]);
+                if (iRes.ok) state.invoices = await iRes.json();
+                if (oRes.ok) state.onboarding = await oRes.json();
+            }
+            const view = document.getElementById('main-view');
+            if (view) renderBilling(view);
+        } else {
+            alert('Could not confirm payment. Please try again.');
+        }
+    } catch (e) {
+        console.error('Payment confirmation error:', e);
+        alert('Error confirming payment.');
+    }
+};
+
+window.confirmClientOnboardingPayment = async function (onboardingId) {
+    return window.confirmClientPayment('', onboardingId);
+};
 
 // --- AI Assistant Logic ---
 
