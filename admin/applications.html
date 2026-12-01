@@ -1272,11 +1272,14 @@
                         badgeEl.innerText = `🟡 Similar: ${simName}`;
                         badgeEl.title = data.message || '';
                         if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block space-y-1';
                             alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mt-2 block space-y-1.5';
                             alertEl.innerHTML = `
                                 <div class="font-bold flex items-center gap-1.5 text-amber-900">
                                     <span>⚠️</span> <span>ACRA Similarity Detected:</span>
                                 </div>
+                                <div>${data.message || `Similar entity '${simName}' found.`}</div>
+                                <div class="text-[10px] text-amber-700 font-mono">Conflicting UEN: ${data.similarUen || 'N/A'} • Rule: ACRA Section 27(1)(a)</div>
                                 <div class="text-xs text-amber-950 bg-amber-100/70 p-2.5 rounded-lg border border-amber-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
                                     <span>Matched Entity: <strong class="text-amber-900">${escapeHtml(simName)}</strong></span>
                                     ${data.similarityReason ? `<span class="text-[10px] px-2 py-0.5 rounded bg-white text-amber-800 border border-amber-300 font-bold">${escapeHtml(data.similarityReason)}</span>` : ''}
@@ -1296,6 +1299,7 @@
                         badgeEl.title = data.message || '';
                         if (alertEl) {
                             alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block';
+                            alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${data.message}`;
                             alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${escapeHtml(data.message)}`;
                             alertEl.classList.remove('hidden');
                         }
@@ -1305,11 +1309,14 @@
                         badgeEl.innerText = conflictName ? `🔴 Taken (${conflictName})` : '🔴 Taken / In Use';
                         badgeEl.title = data.message || '';
                         if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-2.5 rounded-xl border border-red-200 mt-2 block space-y-1';
                             alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-3 rounded-xl border border-red-200 mt-2 block space-y-1.5';
                             alertEl.innerHTML = `
                                 <div class="font-bold flex items-center gap-1.5 text-red-900">
                                     <span>🔴</span> <span>Identical / Base Name Conflict:</span>
                                 </div>
+                                <div>${data.message || `An entity with this name is already registered.`}</div>
+                                <div class="text-[10px] text-red-700 font-mono">UEN: ${data.matchedUen || 'N/A'} • Status: ${data.matchedStatus || 'Registered'}</div>
                                 <div class="text-xs text-red-950 bg-red-100/70 p-2.5 rounded-lg border border-red-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
                                     <span>Matched Entity: <strong class="text-red-900">${escapeHtml(conflictName || 'Existing Registered Entity')}</strong></span>
                                 </div>
@@ -1770,57 +1777,6 @@
                                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Filing Reference</span>
                                 <div class="text-xs font-bold text-slate-900 truncate font-mono">${escapeHtml(appRef)}</div>
                                 <div class="text-[10px] text-slate-400">${submissionDate}</div>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- 6. Automated AML, Sanctions & PEP Compliance Screening Card -->
-                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-3">
-                            <div class="flex items-center gap-2.5">
-                                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                                    ${getModalSvg("shield-check", "w-4 h-4 text-emerald-600")}
-                                </div>
-                                <div>
-                                    <h4 class="text-sm font-bold text-slate-900">Automated AML, Sanctions & PEP Screening</h4>
-                                    <p class="text-[11px] text-slate-400">Singapore MAS Regulatory Directives & 820k Global Sanctions Database</p>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span id="app-aml-latency" class="text-[10px] text-slate-400 font-mono"></span>
-                                <button type="button" id="btn-run-app-aml" onclick="window.runApplicationAmlScreen()" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
-                                    ${getModalSvg("shield", "w-3.5 h-3.5 text-blue-400")} Run AML & Sanctions Scan
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Screening Summary Banner -->
-                        <div id="app-aml-summary-banner" class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
-                            <div id="app-aml-status-indicator" class="flex items-center gap-2">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-600 uppercase">UNVERIFIED</span>
-                                <span class="text-xs font-semibold text-slate-600">Click "Run AML & Sanctions Scan" to perform automated MAS compliance verification on all officers & applicants.</span>
-                            </div>
-                            <div id="app-aml-directive" class="hidden text-xs text-slate-700 bg-white/80 p-3 rounded-lg border border-slate-200/60 leading-relaxed"></div>
-                        </div>
-
-                        <!-- Screened Officers & Shareholders Grid -->
-                        <div>
-                            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">Screened Entity Officers & Shareholders</div>
-                            <div id="app-aml-parties-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                ${extractedParties.map(p => `
-                                    <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-200/80 shadow-2xs space-y-1.5">
-                                        <div class="flex items-center justify-between">
-                                            <div class="flex items-center gap-2">
-                                                <span class="text-xs font-bold text-slate-900">${escapeHtml(p.name)}</span>
-                                                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-600">${escapeHtml(p.role)}</span>
-                                            </div>
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-500 border-slate-200">Pending Scan</span>
-                                        </div>
-                                        <div class="flex items-center justify-between text-[11px] text-slate-500">
-                                            <span>ID: <strong class="font-mono text-slate-700">${escapeHtml(p.idNumber)}</strong></span>
-                                            <span>Risk: <strong class="text-slate-500">Unscreened</strong></span>
-                                        </div>
-                                    </div>
-                                `).join("")}
                             </div>
                         </div>
                     </div>
