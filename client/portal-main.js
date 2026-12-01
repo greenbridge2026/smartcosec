@@ -691,6 +691,9 @@ function normalizeOnboardingData(ob) {
         'corporate_shareholder': 'step4CorporateShareholder',
         'ubo': 'step5UBO',
         'corporate_rep': 'step6CorporateRep',
+        'rons': 'stepRons',
+        'fye': 'stepFye',
+        'controllers': 'stepControllers',
         'final_declaration': 'step7FinalDeclaration'
     };
 
@@ -733,20 +736,11 @@ function normalizeOnboardingData(ob) {
 
 const DEFAULT_ONBOARDING_STEPS = [
     {
-        key: 'document_checklist',
-        field: 'stepDocumentChecklist',
-        title: 'Document Checklist',
-        icon: 'clipboard-list',
-        description: 'Please review the required documents based on your pre-registration selections.',
-        requiredDocs: [],
-        manualFields: []
-    },
-    {
         key: 'director_details',
         field: 'step2DirectorDetails',
-        title: 'Director Details',
+        title: 'Directors',
         icon: 'briefcase',
-        description: 'Please upload NRIC/FIN and Address Proof, verify and confirm details.',
+        description: 'Upload ID and proof of residential address documents for OCR auto-fill, then review or add contact details for each director.',
         requiredDocs: [
             { type: 'nric', label: 'NRIC / FIN' },
             { type: 'address_proof', label: 'Utility Bill / Bank Statement / Mobile Bill' }
@@ -770,130 +764,58 @@ const DEFAULT_ONBOARDING_STEPS = [
     {
         key: 'share_capital',
         field: 'stepShareCapital',
-        title: 'Share Capital Details',
+        title: 'Share Capital',
         icon: 'coins',
-        description: 'Configure corporate share capital structure and allocate shares to shareholders.',
+        description: 'Select the applicable share classes, share currency, total number of shares, and share capital amount before allocating to shareholders.',
         requiredDocs: [],
         manualFields: []
     },
     {
         key: 'shareholder_details',
         field: 'stepShareholderDetails',
-        title: 'Shareholder Details',
+        title: 'Shareholders',
         icon: 'users',
-        description: 'Collect tabular details for all company shareholders.',
+        description: 'Provide the identification or entity registration details, residential or registered address, email, contact, and shareholding allocation.',
         requiredDocs: [],
         manualFields: []
     },
     {
-        key: 'individual_shareholder',
-        field: 'step3IndividualShareholder',
-        title: 'Individual Shareholder Details',
-        icon: 'user-check',
-        description: 'Capture individual shareholder information. Ownership ≥ 25% will automatically trigger UBO and AML/KYC screening.',
-        requiredDocs: [
-            { type: 'nric', label: 'NRIC / FIN' },
-            { type: 'address_proof', label: 'Address Proof (Utility Bill / Bank Statement / Mobile Bill)' }
-        ],
-        manualFields: [
-            { key: 'sameAsDirector', label: 'Is individual shareholder same as director?', type: 'checkbox' },
-            { key: 'fullName', label: 'Full Name', type: 'text' },
-            { key: 'idNumber', label: 'NRIC / FIN', type: 'text' },
-            { key: 'nationality', label: 'Nationality', type: 'nationality' },
-            { key: 'dateOfBirth', label: 'Date of Birth', type: 'date' },
-            { key: 'email', label: 'Email', type: 'email' },
-            { key: 'mobile', label: 'Mobile Number', type: 'phone' },
-            { key: 'residentialAddress', label: 'Residential Address', type: 'text' },
-            { key: 'useDifferentAddress', label: 'I want to provide a different residential address', type: 'checkbox' },
-            { key: 'alternativeAddress', label: 'Alternative Residential Address', type: 'text', conditionalOn: 'useDifferentAddress', conditionalValue: 'true' },
-            { key: 'currency', label: 'Currency', type: 'select', options: ['Select', 'SGD', 'USD'] },
-            { key: 'shareClass', label: 'Share Class', type: 'select', options: ['Select', 'Ordinary', 'Preference'] },
-            { key: 'shareCapitalAmountPct', label: 'Share Capital Amount (%)', type: 'number' },
-            { key: 'shareCapitalAmount', label: 'Share Capital Amount', type: 'number', readonly: true },
-            { key: 'numberOfSharesPct', label: 'Number of Shares (%)', type: 'number' },
-            { key: 'numberOfShares', label: 'Number of Shares', type: 'number', readonly: true },
-            { key: 'ownershipPercentage', label: 'Ownership % (auto-calculated)', type: 'number', readonly: true },
-            { key: 'uboDeclaration', label: 'Is the Shareholder the Ultimate Beneficial Owner?', type: 'select', options: ['Select', 'No', 'Yes'] },
-            { key: 'isNominee', label: 'Is the shareholder a nominee shareholder?', type: 'checkbox' }
-        ],
-        dynamicSection: true,
-        dynamicCountKey: 'individualShareholderCount'
-    },
-    {
-        key: 'corporate_shareholder',
-        field: 'step4CorporateShareholder',
-        title: 'Corporate Shareholder Details',
-        icon: 'building-2',
-        description: 'Upload Bizfile and supporting documents for OCR extraction of company details.',
-        requiredDocs: [
-            { type: 'bizfile', label: 'Bizfile (ACRA)' },
-            { type: 'constitution', label: 'Constitution / M&AA' },
-            { type: 'cert_incorporation', label: 'Certificate of Incorporation (non-SG entities)', required: false },
-            { type: 'supporting_docs', label: 'Supporting Corporate Documents', required: false }
-        ],
-        extractedFields: ['companyName', 'uen', 'dateOfIncorporation', 'registeredAddress'],
-        manualFields: [
-            { key: 'companyName', label: 'Company Name', type: 'text' },
-            { key: 'uen', label: 'UEN / Reg Number', type: 'text' },
-            { key: 'dateOfIncorporation', label: 'Date of Incorporation', type: 'date' },
-            { key: 'registeredAddress', label: 'Registered Address', type: 'text' },
-            { key: 'currency', label: 'Currency', type: 'select', options: ['SGD', 'USD'] },
-            { key: 'shareClass', label: 'Share Class', type: 'select', options: ['Select', 'Ordinary', 'Preference'] },
-            { key: 'shareCapitalAmountPct', label: 'Share Capital Amount (%)', type: 'number' },
-            { key: 'shareCapitalAmount', label: 'Share Capital Amount', type: 'number', readonly: true },
-            { key: 'numberOfSharesPct', label: 'Number of Shares (%)', type: 'number' },
-            { key: 'numberOfShares', label: 'Number of Shares', type: 'number', readonly: true },
-            { key: 'ownershipPercentage', label: 'Ownership % (auto-calculated)', type: 'number', readonly: true },
-            { key: 'uboDeclaration', label: 'Is the Shareholder the Ultimate Beneficial Owner?', type: 'select', options: ['No', 'Yes'] },
-            { key: 'anyAdditionalController', label: 'Any Additional Controller?', type: 'checkbox' },
-            { key: 'isNominee', label: 'Is the shareholder a nominee shareholder?', type: 'checkbox' }
-        ],
-        dynamicSection: true,
-        dynamicCountKey: 'corporateShareholderCount'
-    },
-    {
-        key: 'corporate_rep',
-        field: 'step6CorporateRep',
-        title: 'Corporate Representative',
-        icon: 'user-cog',
-        description: 'Upload Passport and Address Proof for all corporate representatives.',
-        requiredDocs: [
-            { type: 'nric', label: 'Passport Copy' },
-            { type: 'address_proof', label: 'Address Proof' }
-        ],
-        extractedFields: ['fullName', 'nationality', 'dateOfBirth', 'passportExpiry'],
-        manualFields: [
-            { key: 'fullName', label: 'Full Legal Name', type: 'text' },
-            { key: 'nationality', label: 'Nationality', type: 'nationality' },
-            { key: 'dateOfBirth', label: 'Date of Birth', type: 'date' },
-            { key: 'residentialAddress', label: 'Residential Address', type: 'text' },
-            { key: 'email', label: 'Email Address', type: 'email' },
-            { key: 'mobile', label: 'Mobile Number', type: 'phone' },
-            { key: 'passportExpiry', label: 'Passport Expiry Date', type: 'date' }
-        ],
-        dynamicSection: true,
-        dynamicCountKey: 'corporateRepCount'
-    },
-    {
         key: 'rons',
         field: 'stepRons',
-        title: 'Register of Nominee Shareholders (RONS)',
+        title: 'Nominee',
         icon: 'users-cog',
-        description: 'Declare nominee shareholders and capture their details and required documents.',
+        description: 'Indicate whether any shareholder holds shares on behalf of a nominator.',
+        requiredDocs: [],
+        manualFields: []
+    },
+    {
+        key: 'fye',
+        field: 'stepFye',
+        title: 'FYE',
+        icon: 'calendar',
+        description: 'Select the first Financial Year End date (must not exceed 18 months from incorporation).',
+        requiredDocs: [],
+        manualFields: []
+    },
+    {
+        key: 'controllers',
+        field: 'stepControllers',
+        title: 'Controllers',
+        icon: 'shield-check',
+        description: 'Register of Registrable Controllers (RORC) — individuals or entities holding more than 25% share capital or significant control.',
         requiredDocs: [],
         manualFields: []
     },
     {
         key: 'final_declaration',
         field: 'step7FinalDeclaration',
-        title: 'Final Declaration & Consent',
+        title: 'Review',
         icon: 'file-signature',
         description: 'Please review all details and declare final consent before submitting your application.',
         requiredDocs: [],
         manualFields: [
             { key: 'declarationAgreed', label: 'I confirm that all the details provided are true and accurate to the best of my knowledge.', type: 'checkbox' },
-            { key: 'consentAgreed', label: 'I consent to Globalisor conducting compliance, AML/KYC screening, and verification checks.', type: 'checkbox' },
-            { key: 'fye', label: 'Financial Year End (FYE)', type: 'date' }
+            { key: 'consentAgreed', label: 'I consent to Globalisor conducting compliance, AML/KYC screening, and verification checks.', type: 'checkbox' }
         ],
         declaration: ''
     }
@@ -929,19 +851,9 @@ async function renderOnboarding(container) {
     state.onboarding = normalizeOnboardingData(ob || {});
     state.onboardingId = ob && ob.id ? ob.id : null;
 
-    // Fetch steps matching client's journeyType
-    const journey = state.onboarding.journeyType || 'LOCAL';
-    try {
-        const osRes = await fetch(`/api/onboarding-config/published?journeyType=${journey}`);
-        if (osRes.ok) {
-            const osData = await osRes.json();
-            if (osData && osData.length > 0) {
-                ONBOARDING_STEPS = osData;
-            }
-        }
-    } catch (osErr) {
-        console.error('Error fetching onboarding steps configuration:', osErr);
-    }
+    // Use the unified 7-step ACRA onboarding flow:
+    // Directors -> Share Capital -> Shareholders -> Nominee -> FYE -> Controllers -> Review
+    ONBOARDING_STEPS = [...DEFAULT_ONBOARDING_STEPS];
 
     // Fetch pre-registration requirements to initialize counts/lists
     let reqData = null;
@@ -962,32 +874,7 @@ async function renderOnboarding(container) {
     }
 
     if (reqData) {
-        // Dynamically adjust ONBOARDING_STEPS
-        const reqDirs = reqData.directors || [];
-        const reqShs = reqData.shareholders || [];
-        const reqInds = reqShs.filter(s => s.type === 'individual');
-        const reqCorps = reqShs.filter(s => s.type === 'corporate');
-
-        const indCount = reqInds.length;
-        const corpCount = reqCorps.length;
-        const dirCount = reqDirs.length;
-
-        let filtered = [...DEFAULT_ONBOARDING_STEPS];
-        if (corpCount > 0 && indCount === 0 && dirCount === 0) {
-            filtered = filtered.filter(s => ['document_checklist', 'share_capital', 'corporate_shareholder', 'corporate_rep', 'final_declaration'].includes(s.key));
-        } else if (indCount > 0 && corpCount === 0) {
-            filtered = filtered.filter(s => !['corporate_shareholder', 'corporate_rep'].includes(s.key));
-        } else {
-            filtered = filtered.filter(s => {
-                if (s.key === 'director_details' && dirCount === 0) return false;
-                if (s.key === 'individual_shareholder' && indCount === 0) return false;
-                if (s.key === 'corporate_shareholder' && corpCount === 0) return false;
-                if (s.key === 'corporate_rep' && corpCount === 0) return false;
-                return true;
-            });
-        }
-        ONBOARDING_STEPS = filtered;
-
+        ONBOARDING_STEPS = [...DEFAULT_ONBOARDING_STEPS];
         let changed = false;
 
         // Initialize document_checklist
@@ -1438,23 +1325,46 @@ function drawOnboardingLayout(container) {
                 </div>
             </div>`)}
 
-            ${!isActivated ? '' : `
-            <!-- Horizontal Stepper Progress Cards at the Top -->
-            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); width: 100%; box-sizing:border-box;">
-                <div style="font-family: 'Outfit', sans-serif; font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 16px;">Your Progress</div>
-                <div class="wizard-sidebar" id="ob-wizard-sidebar" style="display: flex; gap: 12px; overflow-x: auto; width: 100%; box-sizing: border-box;">
+            ${!isActivated ? '' : (() => {
+                const dirs = (state.onboarding.step2DirectorDetails && state.onboarding.step2DirectorDetails.data && (state.onboarding.step2DirectorDetails.data.list || state.onboarding.step2DirectorDetails.data.items)) || [];
+                const inds = (state.onboarding.step3IndividualShareholder && state.onboarding.step3IndividualShareholder.data && (state.onboarding.step3IndividualShareholder.data.list || state.onboarding.step3IndividualShareholder.data.items)) || [];
+                const corps = (state.onboarding.step4CorporateShareholder && state.onboarding.step4CorporateShareholder.data && (state.onboarding.step4CorporateShareholder.data.list || state.onboarding.step4CorporateShareholder.data.items)) || [];
+                const localDirs = dirs.filter(d => !d.type || String(d.type).toLowerCase().includes('local')).length;
+                const foreignDirs = Math.max(0, dirs.length - localDirs);
+                const ctrlCount = (typeof obGetQualifyingControllers === 'function' ? obGetQualifyingControllers().length : 0);
+                const stepCounts = {
+                    director_details: dirs.length,
+                    shareholder_details: inds.length + corps.length,
+                    controllers: ctrlCount
+                };
+                return `
+            <!-- Horizontal Circular Stepper & Selected Structure Pill -->
+            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.02); width: 100%; box-sizing:border-box;">
+                <div class="wizard-sidebar" id="ob-wizard-sidebar" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; overflow-x: auto; width: 100%; box-sizing: border-box; padding-bottom: 6px;">
                     ${ONBOARDING_STEPS.map((step, idx) => {
+                        const cnt = stepCounts[step.key];
+                        const labelWithCount = (cnt !== undefined && cnt > 0) ? `${step.title} (${cnt})` : step.title;
                         return `
-                        <div class="wizard-step-tab" id="tab-${step.key}" onclick="selectObStep('${step.key}')" style="min-width: 180px; flex: 1; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 12px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 10px; box-sizing: border-box;">
-                            <div class="wizard-step-icon" id="icon-${step.key}" style="width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; background: #eff6ff; color: #3b82f6; flex-shrink: 0;">
+                        <div class="wizard-step-tab" id="tab-${step.key}" onclick="selectObStep('${step.key}')" style="min-width: 110px; flex: 1; padding: 10px 8px; border: 1px solid transparent; border-radius: 12px; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; box-sizing: border-box; position: relative;">
+                            <div class="wizard-step-icon" id="icon-${step.key}" style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; background: #eff6ff; color: #2563eb; border: 2px solid #bfdbfe; flex-shrink: 0;">
                                 <span style="font-weight: 800;">${idx + 1}</span>
                             </div>
-                            <div style="flex-grow: 1; min-width: 0;">
-                                <div class="wizard-step-title" id="title-${step.key}" style="font-size: 12px; font-weight: 700; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${step.title}</div>
-                                <div class="wizard-step-badge" id="badge-${step.key}" style="font-size: 8px; font-weight: bold; margin-top: 2px;">Not started</div>
+                            <div style="min-width: 0; width: 100%;">
+                                <div class="wizard-step-title" id="title-${step.key}" style="font-size: 12px; font-weight: 700; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${labelWithCount}</div>
+                                <div class="wizard-step-badge" id="badge-${step.key}" style="font-size: 9px; font-weight: 700; margin-top: 2px;">Not started</div>
                             </div>
                         </div>`;
                     }).join('')}
+                </div>
+                <div style="margin-top: 12px; padding: 10px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+                    <strong style="color: #0f172a;">Selected Structure:</strong>
+                    <span><strong>${localDirs}</strong> Local Director${localDirs !== 1 ? 's' : ''}</span>
+                    <span style="color:#cbd5e1;">•</span>
+                    <span><strong>${foreignDirs}</strong> Foreign Director${foreignDirs !== 1 ? 's' : ''}</span>
+                    <span style="color:#cbd5e1;">•</span>
+                    <span><strong>${inds.length}</strong> Individual Shareholder${inds.length !== 1 ? 's' : ''}</span>
+                    <span style="color:#cbd5e1;">•</span>
+                    <span><strong>${corps.length}</strong> Corporate Shareholder${corps.length !== 1 ? 's' : ''}</span>
                 </div>
             </div>
             
@@ -1462,7 +1372,8 @@ function drawOnboardingLayout(container) {
             <div class="wizard-content" id="ob-form-workspace" style="width: 100%; box-sizing: border-box;">
                 <!-- Active step form rendered dynamically -->
             </div>
-            `}
+            `;
+            })()}
         </div>
     </div>
     `;
@@ -2553,6 +2464,10 @@ function renderActiveStepForm(container) {
         contentHtml = obRenderIndividualShareholderHtml(isReadOnly);
     } else if (stepKey === 'rons') {
         contentHtml = obRenderRonsHtml(isReadOnly);
+    } else if (stepKey === 'fye') {
+        contentHtml = obRenderFyeHtml(isReadOnly);
+    } else if (stepKey === 'controllers') {
+        contentHtml = obRenderControllersHtml(isReadOnly);
     } else if (isMultiItem) {
         contentHtml = renderMultiItemStepHtml(stepKey, isReadOnly);
     } else {
@@ -13123,6 +13038,328 @@ function obUpdateCorporateShareholderField(idx, key, value) {
     const workspace = document.getElementById('ob-form-workspace');
     if (workspace) renderActiveStepForm(workspace);
     updateWizardUIFeedback();
+}
+
+// ============================================================
+// STEP 5: FINANCIAL YEAR END (FYE)
+// ============================================================
+const FYE_DAY_MONTH_OPTIONS = [
+    { label: '31 Dec', fullMonth: 'December', mm: '12', dd: '31' },
+    { label: '31 Mar', fullMonth: 'March', mm: '03', dd: '31' },
+    { label: '30 Jun', fullMonth: 'June', mm: '06', dd: '30' },
+    { label: '30 Sep', fullMonth: 'September', mm: '09', dd: '30' },
+    { label: '31 Jan', fullMonth: 'January', mm: '01', dd: '31' },
+    { label: '28 Feb', fullMonth: 'February', mm: '02', dd: '28' },
+    { label: '30 Apr', fullMonth: 'April', mm: '04', dd: '30' },
+    { label: '31 May', fullMonth: 'May', mm: '05', dd: '31' },
+    { label: '31 Jul', fullMonth: 'July', mm: '07', dd: '31' },
+    { label: '31 Aug', fullMonth: 'August', mm: '08', dd: '31' },
+    { label: '31 Oct', fullMonth: 'October', mm: '10', dd: '31' },
+    { label: '30 Nov', fullMonth: 'November', mm: '11', dd: '30' }
+];
+
+function obRenderFyeHtml(isReadOnly) {
+    const ob = state.onboarding || {};
+    if (!ob.stepFye) ob.stepFye = { key: 'fye', title: 'FYE', status: 'pending', data: {}, documents: [] };
+    if (!ob.stepFye.data) ob.stepFye.data = {};
+
+    const nowYear = new Date().getFullYear();
+    const dayMonth = ob.stepFye.data.fyeDayMonth || '31 Dec';
+    const year = ob.stepFye.data.fyeYear || String(nowYear + 1);
+    const opt = FYE_DAY_MONTH_OPTIONS.find(o => o.label === dayMonth) || FYE_DAY_MONTH_OPTIONS[0];
+    const yearOptions = [String(nowYear), String(nowYear + 1), String(nowYear + 2)];
+
+    return `
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;box-shadow:0 4px 15px rgba(0,0,0,0.02);display:flex;flex-direction:column;gap:20px;">
+            <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:40px;height:40px;border-radius:12px;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:18px;">📅</div>
+                <div>
+                    <div style="font-family:Outfit,sans-serif;font-size:16px;font-weight:800;color:#0f172a;">Financial Year End (FYE)</div>
+                    <div style="font-size:12px;color:#64748b;">The first financial year must not exceed 18 months from the date of incorporation.</div>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">Financial Year End (Day &amp; Month)</label>
+                    <select id="ob-fye-daymonth" ${isReadOnly ? 'disabled' : ''} onchange="obSaveFyeData()" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;font-weight:600;color:#0f172a;background:#fff;">
+                        ${FYE_DAY_MONTH_OPTIONS.map(o => `<option value="${o.label}" ${o.label === dayMonth ? 'selected' : ''}>${o.label}</option>`).join('')}
+                    </select>
+                </div>
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">Financial Year End Year</label>
+                    <select id="ob-fye-year" ${isReadOnly ? 'disabled' : ''} onchange="obSaveFyeData()" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;font-weight:600;color:#0f172a;background:#fff;">
+                        ${yearOptions.map(y => `<option value="${y}" ${y === String(year) ? 'selected' : ''}>${y}</option>`).join('')}
+                    </select>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+                <div>
+                    <div style="font-size:11px;font-weight:600;color:#64748b;">Selected First Financial Year End</div>
+                    <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:4px;">${opt.label} ${year}</div>
+                </div>
+                <div>
+                    <div style="font-size:11px;font-weight:600;color:#64748b;">Recurring Annual FYE</div>
+                    <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:4px;">${opt.dd} ${opt.fullMonth} each year</div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function obSaveFyeData() {
+    const ob = state.onboarding || {};
+    if (!ob.stepFye) ob.stepFye = { key: 'fye', title: 'FYE', status: 'pending', data: {}, documents: [] };
+    if (!ob.stepFye.data) ob.stepFye.data = {};
+
+    const dmEl = document.getElementById('ob-fye-daymonth');
+    const yrEl = document.getElementById('ob-fye-year');
+    const dayMonth = dmEl ? dmEl.value : '31 Dec';
+    const year = yrEl ? yrEl.value : String(new Date().getFullYear() + 1);
+    const opt = FYE_DAY_MONTH_OPTIONS.find(o => o.label === dayMonth) || FYE_DAY_MONTH_OPTIONS[0];
+    const isoDate = `${year}-${opt.mm}-${opt.dd}`;
+
+    ob.stepFye.data.fyeDayMonth = dayMonth;
+    ob.stepFye.data.fyeYear = year;
+    ob.stepFye.data.fye = isoDate;
+    ob.stepFye.status = 'completed';
+
+    if (!ob.step7FinalDeclaration) ob.step7FinalDeclaration = { key: 'final_declaration', title: 'Review', status: 'pending', data: {}, documents: [] };
+    if (!ob.step7FinalDeclaration.data) ob.step7FinalDeclaration.data = {};
+    ob.step7FinalDeclaration.data.fye = isoDate;
+
+    saveOnboardingDraft();
+    const workspace = document.getElementById('ob-form-workspace');
+    if (workspace) renderActiveStepForm(workspace);
+    updateWizardUIFeedback();
+}
+
+// ============================================================
+// STEP 6: REGISTER OF REGISTRABLE CONTROLLERS (RORC)
+// ============================================================
+function obGetQualifyingControllers() {
+    const ob = state.onboarding || {};
+    const inds = (ob.step3IndividualShareholder && ob.step3IndividualShareholder.data && (ob.step3IndividualShareholder.data.list || ob.step3IndividualShareholder.data.items)) || [];
+    const corps = (ob.step4CorporateShareholder && ob.step4CorporateShareholder.data && (ob.step4CorporateShareholder.data.list || ob.step4CorporateShareholder.data.items)) || [];
+    const allocs = (ob.stepShareCapital && ob.stepShareCapital.data && ob.stepShareCapital.data.allocations) || [];
+    const additional = (ob.stepControllers && ob.stepControllers.data && ob.stepControllers.data.additionalControllers) || [];
+
+    const controllers = [];
+
+    inds.forEach((sh, i) => {
+        const alloc = allocs.find(a => a.type === 'individual' && Number(a.index) === i);
+        const pct = Number(sh.ownershipPercentage || sh.shareCapitalAmountPct || (alloc ? alloc.pct : 0) || (inds.length === 1 && corps.length === 0 ? 100 : 0));
+        if (pct >= 25) {
+            controllers.push({
+                source: 'shareholder',
+                kind: 'Individual',
+                name: sh.fullName || `Individual Shareholder ${i + 1}`,
+                idNumber: sh.idNumber || sh.passportNumber || '—',
+                address: sh.residentialAddress || '—',
+                email: sh.email || '—',
+                mobile: sh.mobile || '—',
+                pct: pct,
+                status: (sh.fullName && sh.idNumber) ? 'Ready' : 'Pending'
+            });
+        }
+    });
+
+    corps.forEach((sh, i) => {
+        const alloc = allocs.find(a => a.type === 'corporate' && Number(a.index) === i);
+        const pct = Number(sh.ownershipPercentage || sh.shareCapitalAmountPct || (alloc ? alloc.pct : 0) || 0);
+        if (pct >= 25) {
+            controllers.push({
+                source: 'shareholder',
+                kind: 'Corporate',
+                name: sh.companyName || `Corporate Shareholder ${i + 1}`,
+                idNumber: sh.uen || '—',
+                address: sh.registeredAddress || '—',
+                email: sh.email || '—',
+                mobile: sh.mobile || '—',
+                pct: pct,
+                status: (sh.companyName && sh.uen) ? 'Ready' : 'Pending'
+            });
+        }
+    });
+
+    additional.forEach((c, idx) => {
+        controllers.push({
+            source: 'additional',
+            additionalIndex: idx,
+            kind: c.nature || 'Significant Control',
+            name: c.fullName || `Additional Controller ${idx + 1}`,
+            idNumber: c.idNumber || '—',
+            address: c.address || '—',
+            email: c.email || '—',
+            mobile: c.mobile || '—',
+            pct: null,
+            status: (c.fullName && c.idNumber) ? 'Ready' : 'Pending'
+        });
+    });
+
+    return controllers;
+}
+
+function obRenderControllersHtml(isReadOnly) {
+    const ob = state.onboarding || {};
+    if (!ob.stepControllers) ob.stepControllers = { key: 'controllers', title: 'Controllers', status: 'pending', data: { hasAdditionalControllers: 'No', additionalControllers: [] }, documents: [] };
+    if (!ob.stepControllers.data) ob.stepControllers.data = { hasAdditionalControllers: 'No', additionalControllers: [] };
+
+    const controllers = obGetQualifyingControllers();
+    const hasMore = ob.stepControllers.data.hasAdditionalControllers === 'Yes';
+    const additional = ob.stepControllers.data.additionalControllers || [];
+
+    return `
+        <div style="display:flex;flex-direction:column;gap:16px;">
+            <!-- RORC List Table -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;box-shadow:0 4px 15px rgba(0,0,0,0.02);">
+                <div style="margin-bottom:14px;">
+                    <div style="font-family:Outfit,sans-serif;font-size:15px;font-weight:800;color:#0f172a;">Register of Registrable Controllers (RORC) List (${controllers.length})</div>
+                    <div style="font-size:12px;color:#64748b;">Consolidated register of all qualifying shareholders (≥ 25%) and additional appointed controllers.</div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #e2e8f0;color:#64748b;font-size:11px;">
+                                <th style="padding:10px 8px;">Name</th>
+                                <th style="padding:10px 8px;">ID / Passport / UEN</th>
+                                <th style="padding:10px 8px;">Address</th>
+                                <th style="padding:10px 8px;">Email</th>
+                                <th style="padding:10px 8px;">Contact</th>
+                                <th style="padding:10px 8px;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${controllers.length === 0 ? `
+                                <tr><td colspan="6" style="padding:18px;text-align:center;color:#94a3b8;">No qualifying shareholders (≥ 25%) or additional controllers recorded yet.</td></tr>
+                            ` : controllers.map(c => `
+                                <tr style="border-bottom:1px solid #f1f5f9;">
+                                    <td style="padding:12px 8px;">
+                                        <div style="font-weight:700;color:#0f172a;">${c.name}</div>
+                                        <div style="font-size:10px;color:#64748b;">${c.pct !== null ? `≥ 25% Shareholding (${c.pct}%)` : c.kind}</div>
+                                    </td>
+                                    <td style="padding:12px 8px;font-family:monospace;color:#334155;">${c.idNumber}</td>
+                                    <td style="padding:12px 8px;color:#475569;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.address}</td>
+                                    <td style="padding:12px 8px;color:#475569;">${c.email}</td>
+                                    <td style="padding:12px 8px;color:#475569;">${c.mobile}</td>
+                                    <td style="padding:12px 8px;">
+                                        <span style="font-weight:700;font-size:11px;color:${c.status === 'Ready' ? '#16a34a' : '#d97706'};">${c.status}</span>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Shareholder Controllers Card -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:20px 24px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <div style="width:32px;height:32px;border-radius:10px;background:#ecfdf5;color:#16a34a;display:flex;align-items:center;justify-content:center;">🛡️</div>
+                        <div>
+                            <div style="font-size:13px;font-weight:800;color:#0f172a;">Shareholder Controllers (≥ 25% Share Capital)</div>
+                            <div style="font-size:11px;color:#64748b;">Automatically identified from your shareholder allocation table.</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="selectObStep('shareholder_details')" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:700;cursor:pointer;">Adjust Share %</button>
+                </div>
+                ${controllers.filter(c => c.source === 'shareholder').map((c, idx) => `
+                    <div style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                        <div>
+                            <div style="font-size:12px;font-weight:700;color:#0f172a;">${c.name}</div>
+                            <div style="font-size:11px;color:#64748b;">Auto-filled from shareholder details</div>
+                        </div>
+                        <span style="font-size:11px;font-weight:700;color:#16a34a;background:#ecfdf5;border:1px solid #bbf7d0;padding:4px 10px;border-radius:999px;">✓ Registrable Controller (${c.pct}%)</span>
+                    </div>
+                `).join('') || '<div style="font-size:12px;color:#94a3b8;padding:8px 0;">No shareholder holds ≥ 25% share capital.</div>'}
+            </div>
+
+            <!-- Additional Controllers Prompt -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:20px 24px;">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                    <div>
+                        <div style="font-size:13px;font-weight:800;color:#0f172a;">Will there be any more controller?</div>
+                        <div style="font-size:11px;color:#64748b;">Include any additional person who holds ≥ 25% indirect control, has the right to appoint or remove directors, or exercises executive control.</div>
+                    </div>
+                    <div style="display:inline-flex;background:#f1f5f9;border-radius:10px;padding:4px;gap:4px;">
+                        <button type="button" ${isReadOnly ? 'disabled' : ''} onclick="obToggleAdditionalController('No')" style="padding:6px 14px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:${!hasMore ? '#ffffff' : 'transparent'};color:${!hasMore ? '#0f172a' : '#64748b'};box-shadow:${!hasMore ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'};">No</button>
+                        <button type="button" ${isReadOnly ? 'disabled' : ''} onclick="obToggleAdditionalController('Yes')" style="padding:6px 14px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:${hasMore ? '#2563eb' : 'transparent'};color:${hasMore ? '#ffffff' : '#64748b'};">Yes, add controller</button>
+                    </div>
+                </div>
+
+                ${hasMore ? `
+                    <div style="margin-top:16px;display:flex;flex-direction:column;gap:12px;">
+                        ${additional.map((c, idx) => `
+                            <div style="padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                                    <strong style="font-size:12px;color:#0f172a;">Additional Controller #${idx + 1}</strong>
+                                    ${isReadOnly ? '' : `<button type="button" onclick="obRemoveAdditionalController(${idx})" style="background:none;border:none;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">Remove</button>`}
+                                </div>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+                                    <input type="text" placeholder="Full Name" value="${c.fullName || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'fullName',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                    <input type="text" placeholder="NRIC / Passport / UEN" value="${c.idNumber || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'idNumber',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                    <input type="email" placeholder="Email" value="${c.email || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'email',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                    <input type="text" placeholder="Contact Number" value="${c.mobile || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'mobile',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                    <input type="text" placeholder="Residential / Registered Address" value="${c.address || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'address',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                    <input type="text" placeholder="Nature of Control (e.g. Executive Control)" value="${c.nature || ''}" ${isReadOnly ? 'readonly' : ''} oninput="obSaveControllerField(${idx},'nature',this.value)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                                </div>
+                            </div>
+                        `).join('')}
+                        ${isReadOnly ? '' : `
+                            <button type="button" onclick="obAddAdditionalController()" style="align-self:flex-start;padding:8px 14px;background:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">+ Add Another Controller</button>
+                        `}
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+}
+
+function obToggleAdditionalController(val) {
+    const ob = state.onboarding || {};
+    if (!ob.stepControllers) ob.stepControllers = { key: 'controllers', title: 'Controllers', status: 'pending', data: { hasAdditionalControllers: 'No', additionalControllers: [] }, documents: [] };
+    ob.stepControllers.data.hasAdditionalControllers = val;
+    if (val === 'Yes' && (!ob.stepControllers.data.additionalControllers || ob.stepControllers.data.additionalControllers.length === 0)) {
+        ob.stepControllers.data.additionalControllers = [{ fullName: '', idNumber: '', email: '', mobile: '', address: '', nature: 'Executive Control' }];
+    } else if (val === 'No') {
+        ob.stepControllers.data.additionalControllers = [];
+    }
+    ob.stepControllers.status = 'completed';
+    saveOnboardingDraft();
+    const workspace = document.getElementById('ob-form-workspace');
+    if (workspace) renderActiveStepForm(workspace);
+    updateWizardUIFeedback();
+}
+
+function obAddAdditionalController() {
+    const ob = state.onboarding || {};
+    if (!ob.stepControllers || !ob.stepControllers.data) return;
+    ob.stepControllers.data.additionalControllers.push({ fullName: '', idNumber: '', email: '', mobile: '', address: '', nature: 'Executive Control' });
+    saveOnboardingDraft();
+    const workspace = document.getElementById('ob-form-workspace');
+    if (workspace) renderActiveStepForm(workspace);
+}
+
+function obRemoveAdditionalController(idx) {
+    const ob = state.onboarding || {};
+    if (!ob.stepControllers || !ob.stepControllers.data) return;
+    ob.stepControllers.data.additionalControllers.splice(idx, 1);
+    if (ob.stepControllers.data.additionalControllers.length === 0) {
+        ob.stepControllers.data.hasAdditionalControllers = 'No';
+    }
+    saveOnboardingDraft();
+    const workspace = document.getElementById('ob-form-workspace');
+    if (workspace) renderActiveStepForm(workspace);
+}
+
+function obSaveControllerField(idx, field, val) {
+    const ob = state.onboarding || {};
+    if (!ob.stepControllers || !ob.stepControllers.data || !ob.stepControllers.data.additionalControllers[idx]) return;
+    ob.stepControllers.data.additionalControllers[idx][field] = val;
+    ob.stepControllers.status = 'completed';
+    saveOnboardingDraft();
 }
 
 function obUpdateCorporateRepField(idx, key, value) {
