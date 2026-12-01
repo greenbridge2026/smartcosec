@@ -10,6 +10,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script>
         if (!localStorage.getItem('admin_auth')) window.location.href = '/admin';
         tailwind.config = {
@@ -78,6 +79,7 @@
         .stat-badge.docs { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
     </style>
     <script type="module" src="admin-sidebar.js"></script>
+    <script src="/tenant-fetch.js"></script>
 </head>
 <body>
     <nav class="top-nav">
@@ -186,6 +188,10 @@
                         <input type="text" id="client-search" placeholder="Search by name, company, email, ID..." oninput="filterClients()" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                     </div>
+                    <button onclick="openImportClientsModal()" class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shrink-0 shadow-sm transition-all">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Import Clients</span>
+                    </button>
                     <button onclick="openAddClientModal()" class="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shrink-0 shadow-sm transition-all">
                         <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
                         <span>Add Client</span>
@@ -1594,6 +1600,196 @@ The Globalisor Operations Team`;
             const targetTab = urlParams.get('tab') || 'clients';
             switchTab(targetTab);
         });
+    </script>
+
+    <!-- Import / Migrate Clients Modal -->
+    <div id="import-clients-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                        <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900 font-outfit">Import / Migrate Existing Clients</h3>
+                        <p class="text-xs text-slate-500">Upload your existing clients via Excel (.xlsx) or CSV into your workspace</p>
+                    </div>
+                </div>
+                <button onclick="closeImportClientsModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Step 1: Download Sample Template -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <div class="text-xs font-bold text-slate-800">Step 1: Download Sample Template</div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Columns: <span class="font-mono text-slate-700">First Name, Last Name, Email, Phone, Company Name, UEN, Password</span></p>
+                </div>
+                <button type="button" onclick="downloadClientSampleTemplate()" class="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-2xs transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    <span>Download Sample (.csv)</span>
+                </button>
+            </div>
+
+            <!-- Step 2: Upload Filled File -->
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-800">Step 2: Upload Filled Excel / CSV File</label>
+                <input type="file" id="import-clients-file" accept=".xlsx,.xls,.csv" onchange="handleImportFileSelect(event)" class="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-200 rounded-xl p-2 bg-slate-50 cursor-pointer">
+            </div>
+
+            <!-- Preview -->
+            <div id="import-preview-box" class="hidden space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-800" id="import-preview-count">0 clients ready</span>
+                    <span class="text-[11px] text-slate-500">Showing up to first 5 rows</span>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-200 max-h-48">
+                    <table class="w-full text-left text-[11px]">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                            <tr>
+                                <th class="py-2 px-3">Name</th>
+                                <th class="py-2 px-3">Email</th>
+                                <th class="py-2 px-3">Company</th>
+                                <th class="py-2 px-3">UEN</th>
+                            </tr>
+                        </thead>
+                        <tbody id="import-preview-tbody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeImportClientsModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50">Cancel</button>
+                <button type="button" id="btn-submit-bulk-import" onclick="submitBulkClientImport()" disabled class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                    <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                    <span>Upload &amp; Import Clients</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let parsedImportClients = [];
+
+        window.openImportClientsModal = function () {
+            parsedImportClients = [];
+            document.getElementById('import-clients-file').value = '';
+            document.getElementById('import-preview-box').classList.add('hidden');
+            document.getElementById('btn-submit-bulk-import').disabled = true;
+            const modal = document.getElementById('import-clients-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (window.lucide) lucide.createIcons();
+        };
+
+        window.closeImportClientsModal = function () {
+            const modal = document.getElementById('import-clients-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.downloadClientSampleTemplate = function () {
+            const csvContent = [
+                'First Name,Last Name,Email,Phone,Company Name,UEN,Password',
+                'John,Tan,john.tan@example.com,+65 91234567,Acme Holdings Pte. Ltd.,202100001A,Pass1234!',
+                'Sarah,Lim,sarah.lim@example.com,+65 98765432,Vertex Ventures Pte. Ltd.,202200002B,'
+            ].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'smartcosec-clients-template.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        };
+
+        window.handleImportFileSelect = function (e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+                    parsedImportClients = rows.map(r => {
+                        const norm = {};
+                        Object.keys(r).forEach(k => { norm[k.toLowerCase().replace(/[^a-z0-9]/g, '')] = String(r[k]).trim(); });
+                        return {
+                            firstName: norm.firstname || norm.name || '',
+                            lastName: norm.lastname || '',
+                            email: norm.email || norm.emailaddress || '',
+                            phone: norm.phone || norm.phonenumber || norm.mobile || '',
+                            companyName: norm.companyname || norm.company || norm.entityname || '',
+                            uen: norm.uen || norm.registrationnumber || '',
+                            password: norm.password || ''
+                        };
+                    }).filter(c => c.email);
+
+                    const previewBox = document.getElementById('import-preview-box');
+                    const tbody = document.getElementById('import-preview-tbody');
+                    const countEl = document.getElementById('import-preview-count');
+                    const btn = document.getElementById('btn-submit-bulk-import');
+
+                    if (parsedImportClients.length === 0) {
+                        alert('No valid rows with an Email column found in the uploaded file.');
+                        previewBox.classList.add('hidden');
+                        btn.disabled = true;
+                        return;
+                    }
+
+                    countEl.textContent = `${parsedImportClients.length} client(s) ready to import`;
+                    tbody.innerHTML = parsedImportClients.slice(0, 5).map(c => `
+                        <tr>
+                            <td class="py-2 px-3 font-semibold">${(c.firstName + ' ' + c.lastName).trim() || '-'}</td>
+                            <td class="py-2 px-3 font-mono">${c.email}</td>
+                            <td class="py-2 px-3">${c.companyName || '-'}</td>
+                            <td class="py-2 px-3 font-mono">${c.uen || '-'}</td>
+                        </tr>
+                    `).join('');
+
+                    previewBox.classList.remove('hidden');
+                    btn.disabled = false;
+                } catch (err) {
+                    alert('Failed to parse file: ' + err.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        window.submitBulkClientImport = async function () {
+            if (!parsedImportClients.length) return;
+            const btn = document.getElementById('btn-submit-bulk-import');
+            btn.disabled = true;
+            btn.innerHTML = '<span>Importing...</span>';
+
+            try {
+                const res = await fetch('/api/admin/clients/bulk-import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ clients: parsedImportClients })
+                });
+                const result = await res.json();
+                if (!res.ok) throw new Error(result.error || 'Import failed');
+
+                closeImportClientsModal();
+                showToast(`Imported ${result.imported} client(s)${result.skipped ? `, skipped ${result.skipped}` : ''}.`);
+                if (typeof fetchClients === 'function') fetchClients();
+                else window.location.reload();
+            } catch (err) {
+                alert('Import error: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="upload-cloud" class="w-4 h-4"></i><span>Upload &amp; Import Clients</span>';
+                if (window.lucide) lucide.createIcons();
+            }
+        };
     </script>
 </body>
 </html>

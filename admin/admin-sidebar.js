@@ -1,3 +1,29 @@
+// --- MULTI-TENANT AUTH & FETCH INTERCEPTOR ---
+(function () {
+    if (window.__tenantFetchPatched) return;
+    window.__tenantFetchPatched = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+        const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (url.startsWith('/api/') || url.includes('/api/')) {
+            init = init ? { ...init } : {};
+            const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined) || {});
+            try {
+                const auth = JSON.parse(localStorage.getItem('admin_auth') || localStorage.getItem('staff_auth') || '{}');
+                const token = auth.token || localStorage.getItem('token');
+                if (token && token !== 'mock-admin-token' && token !== 'mock-staff-token' && !headers.has('Authorization')) {
+                    headers.set('Authorization', 'Bearer ' + token);
+                }
+                if (auth.tenantId && !headers.has('X-Tenant-ID')) {
+                    headers.set('X-Tenant-ID', auth.tenantId);
+                }
+            } catch (e) {}
+            init.headers = headers;
+        }
+        return origFetch(input, init);
+    };
+})();
+
 // --- SPA ROUTER & RESOURCE TRACKER SYSTEM ---
 let activeIntervals = [];
 let activeTimeouts = [];
