@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="/step2-ui.js"></script>
     <script>
         // Inline blocking authentication guard
         (function() {
@@ -5219,6 +5220,9 @@
             }
 
             getStep2SubSteps() {
+                if (typeof window.getStep2SubStepsV2 === 'function') {
+                    return window.getStep2SubStepsV2(this);
+                }
                 return [
                     { key: 'local_directors', title: 'Local Directors & Nominee Service', shortTitle: '01 Local Directors', desc: 'Appoint local resident directors from your company and/or select Corporate Secretary nominee director service.' },
                     { key: 'doc_checklist', title: 'Document Checklist', shortTitle: '02 Document Checklist', desc: 'Review required identity documents and corporate records based on your appointments.' },
@@ -5410,6 +5414,9 @@
             }
 
             renderDirectorsAndShareholdersStep(sec, rejectionBanner = '') {
+                if (typeof window.renderStep2V2 === 'function') {
+                    return window.renderStep2V2(this, sec, rejectionBanner);
+                }
                 this.syncDirectorsAndShareholders();
                 const SUBSTEPS = this.getStep2SubSteps();
                 if (this.data.step2SubStepIndex === undefined || this.data.step2SubStepIndex < 0 || this.data.step2SubStepIndex >= SUBSTEPS.length) {

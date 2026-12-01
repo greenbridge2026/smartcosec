@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="/step2-ui.js"></script>
     <script>
         // Inline blocking authentication guard
         (function() {
@@ -5081,14 +5082,16 @@
                             }
                         }
                     }
-                } else if (cur === 11) {
+                }
+                const maxSubIdx = (typeof window.getStep2SubStepsV2 === 'function') ? (window.getStep2SubStepsV2(this).length - 1) : 11;
+                if (cur === maxSubIdx) {
                     if (!this.data.declaration?.confirmed) {
                         showToast("Please agree to the statutory declarations to proceed.", "warning");
                         return;
                     }
                 }
 
-                if (cur < 11) {
+                if (cur < maxSubIdx) {
                     this.goToStep2SubStep(cur + 1);
                 } else {
                     // Completed Step 02, proceed to Step 03 Registered Office
@@ -5107,6 +5110,9 @@
             }
 
             renderDirectorsAndShareholdersStep(sec, rejectionBanner = '') {
+                if (typeof window.renderStep2V2 === 'function') {
+                    return window.renderStep2V2(this, sec, rejectionBanner);
+                }
                 this.syncDirectorsAndShareholders();
                 if (this.data.step2SubStepIndex === undefined || this.data.step2SubStepIndex < 0) {
                     this.data.step2SubStepIndex = 0;

@@ -830,7 +830,12 @@ async function renderOnboarding(container) {
     // Optimistic/Cached Render: If onboarding details are already loaded from previous page views, render instantly!
     const hasCache = state.onboarding && ONBOARDING_STEPS.length > 0;
     if (hasCache) {
-        drawOnboardingLayout(container);
+        if (typeof window.renderPortalOnboardingV2 === 'function') {
+        window.renderPortalOnboardingV2(container, state);
+        return;
+    }
+
+    drawOnboardingLayout(container);
         const workspace = document.getElementById('ob-form-workspace');
         if (workspace) renderActiveStepForm(workspace);
     } else {
@@ -910,6 +915,10 @@ async function renderOnboarding(container) {
         }
 
         // 1. Directors
+        const reqDirs = Array.isArray(reqData.directors) ? reqData.directors : [];
+        const reqShareholders = Array.isArray(reqData.shareholders) ? reqData.shareholders : [];
+        const reqInds = reqShareholders.filter(s => s && s.type !== 'corporate');
+        const reqCorps = reqShareholders.filter(s => s && s.type === 'corporate');
         const dirStep = ONBOARDING_STEPS.find(s => s.key === 'director_details');
         const dirStepField = dirStep ? dirStep.field : null;
         if (dirStepField) {
@@ -1061,6 +1070,11 @@ async function renderOnboarding(container) {
     const progress = ob && ob.progressPercent ? ob.progressPercent : 0;
     const isActivated = ob && ob.portalActivated;
     const allSubmitted = ONBOARDING_STEPS.every(s => ['submitted', 'approved', 'under_review'].includes(getFriendlyStatus(s.key, ob)));
+
+    if (typeof window.renderPortalOnboardingV2 === 'function') {
+        window.renderPortalOnboardingV2(container, state);
+        return;
+    }
 
     drawOnboardingLayout(container);
 
