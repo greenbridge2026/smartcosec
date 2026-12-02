@@ -7,6 +7,30 @@
             .replace(/"/g, '&quot;');
     }
 
+    let docxLibsPromise = null;
+    function loadDocxPreviewLibs() {
+        if (window.docx && window.JSZip) return Promise.resolve();
+        if (docxLibsPromise) return docxLibsPromise;
+        docxLibsPromise = new Promise((resolve) => {
+            const loadScript = (src, cb) => {
+                const s = document.createElement('script');
+                s.src = src;
+                s.onload = cb;
+                s.onerror = cb;
+                document.head.appendChild(s);
+            };
+            loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', () => {
+                loadScript('https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js', resolve);
+            });
+        });
+        return docxLibsPromise;
+    }
+
+    async function renderDocxIntoContainer(containerEl, docxBase64, fallbackHtml) {
+        if (!containerEl) return;
+        containerEl.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl shadow-sm p-8 max-w-3xl mx-auto">${fallbackHtml || ''}</div>`;
+    }
+
     function statusBadge(status) {
         if (status === 'SIGNED') {
             return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-700">Signed</span>';
@@ -19,10 +43,6 @@
 
     window.openDocumentDraftingModal = async function (appId, options) {
         if (!appId) return;
-        const opts = options || {};
-        const headers = typeof opts.getHeaders === 'function' ? opts.getHeaders() : { 'Content-Type': 'application/json' };
-        const createdBy = opts.createdBy || 'Admin';
-
         let modal = document.getElementById('doc-drafting-modal');
         if (!modal) {
             modal = document.createElement('div');
@@ -31,19 +51,48 @@
             document.body.appendChild(modal);
         }
         modal.classList.remove('hidden');
+        await mountDocumentDrafting(modal, appId, options, true);
+    };
+
+    window.renderDocumentDraftingTab = async function (containerEl, appId, options) {
+        if (!containerEl || !appId) return;
+        await mountDocumentDrafting(containerEl, appId, options, false);
+    };
+
+    async function mountDocumentDrafting(hostEl, appId, options, isModal) {
+        const opts = options || {};
+        const headers = typeof opts.getHeaders === 'function' ? opts.getHeaders() : { 'Content-Type': 'application/json' };
+        const createdBy = opts.createdBy || 'Admin';
 
         let docs = [];
         let activeIdx = 0;
         let isEditing = false;
+        let selectedIds = new Set();
+        let manualSelection = false;
+
+        function syncSelectionFromDocs() {
+            const draftDocs = docs.filter(d => d.status === 'DRAFT');
+            const validIds = new Set(draftDocs.map(d => d.id));
+            selectedIds = new Set([...selectedIds].filter(id => validIds.has(id)));
+            if (!manualSelection) {
+                const editedDrafts = draftDocs.filter(d => d.edited);
+                if (editedDrafts.length > 0) {
+                    selectedIds = new Set(editedDrafts.map(d => d.id));
+                } else {
+                    selectedIds = new Set(draftDocs.map(d => d.id));
+                }
+            }
+        }
 
         async function loadDocs() {
             const res = await fetch(`/api/admin/applications/${appId}/draft-documents`, { headers });
             if (res.ok) docs = await res.json();
             if (!Array.isArray(docs)) docs = [];
+            syncSelectionFromDocs();
         }
 
         async function generateDocs() {
-            const btn = modal.querySelector('#dd-generate-btn');
+            const btn = hostEl.querySelector('#dd-generate-btn');
             if (btn) { btn.disabled = true; btn.innerText = 'Generating...'; }
             const res = await fetch(`/api/admin/applications/${appId}/draft-documents`, {
                 method: 'POST',
@@ -54,49 +103,78 @@
                 docs = await res.json();
                 activeIdx = 0;
                 isEditing = false;
+                manualSelection = false;
+                syncSelectionFromDocs();
             }
             render();
         }
 
         function render() {
             const activeDoc = docs[activeIdx] || null;
-            const draftCount = docs.filter(d => d.status === 'DRAFT').length;
+            const draftDocs = docs.filter(d => d.status === 'DRAFT');
+            const draftCount = draftDocs.length;
+            const editedDraftCount = draftDocs.filter(d => d.edited).length;
+            const selectedCount = draftDocs.filter(d => selectedIds.has(d.id)).length;
+            const shellCls = isModal
+                ? 'bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden'
+                : 'bg-white rounded-2xl border border-slate-200/90 shadow-sm w-full min-h-[640px] flex flex-col overflow-hidden';
 
-            modal.innerHTML = `
-                <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
+            hostEl.innerHTML = `
+                <div class="${shellCls}">
                     <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
                         <div>
                             <h3 class="text-base font-extrabold">Statutory Document Drafting &amp; Preview</h3>
-                            <p class="text-xs text-slate-300">Auto-filled from application data. Preview &amp; verify before sending to Client Portal for e-signature.</p>
+                            <p class="text-xs text-slate-300">Select the documents to send to Client Portal for e-signature. Edited documents are automatically targeted.</p>
                         </div>
                         <div class="flex items-center gap-2">
                             <button type="button" id="dd-generate-btn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">
                                 ${docs.length > 0 ? 'Regenerate Drafts' : 'Generate Draft Pack'}
                             </button>
                             ${draftCount > 0 ? `
-                                <button type="button" id="dd-send-btn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
-                                    Send (${draftCount}) for Client Signature
+                                <button type="button" id="dd-send-btn" ${selectedCount === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-xl ${selectedCount === 0 ? 'bg-slate-600 opacity-60 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'} text-white text-xs font-bold">
+                                    Send (${selectedCount}) for Client Signature
                                 </button>
                             ` : ''}
-                            <button type="button" id="dd-close-btn" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer">Close</button>
+                            ${isModal ? `<button type="button" id="dd-close-btn" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer">Close</button>` : ''}
                         </div>
                     </div>
 
                     <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
                         <div class="md:col-span-4 border-r border-slate-200 overflow-y-auto bg-slate-50 p-3 space-y-2">
+                            ${draftCount > 0 ? `
+                                <div class="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 bg-white border border-slate-200 rounded-xl text-[11px]">
+                                    <span class="font-bold text-slate-600">${selectedCount} of ${draftCount} selected</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" id="dd-sel-all" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">All</button>
+                                        ${editedDraftCount > 0 ? `<button type="button" id="dd-sel-edited" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 font-bold text-amber-800 cursor-pointer">Edited (${editedDraftCount})</button>` : ''}
+                                        <button type="button" id="dd-sel-none" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 cursor-pointer">None</button>
+                                    </div>
+                                </div>
+                            ` : ''}
                             ${docs.length === 0 ? `
                                 <div class="p-6 text-center text-xs text-slate-500">
                                     No draft documents yet. Click <strong>Generate Draft Pack</strong> above to auto-fill Form 45, Form 24, Form 44, Directors' Resolution, DPO Consent, Register of Nominee Director, and RONS notices.
                                 </div>
-                            ` : docs.map((d, idx) => `
-                                <button type="button" data-doc-idx="${idx}" class="dd-doc-item w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${idx === activeIdx ? 'bg-white border-blue-500 ring-2 ring-blue-500/20' : 'bg-white/70 border-slate-200 hover:bg-white'}">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-xs font-extrabold text-slate-900 truncate">${esc(d.title)}</span>
-                                        ${statusBadge(d.status)}
+                            ` : docs.map((d, idx) => {
+                                const isDraft = d.status === 'DRAFT';
+                                const isChecked = isDraft && selectedIds.has(d.id);
+                                return `
+                                <div data-doc-idx="${idx}" class="dd-doc-item w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${idx === activeIdx ? 'bg-white border-blue-500 ring-2 ring-blue-500/20' : 'bg-white/70 border-slate-200 hover:bg-white'}">
+                                    ${isDraft ? `
+                                        <input type="checkbox" data-doc-id="${esc(d.id)}" class="dd-doc-check mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0" ${isChecked ? 'checked' : ''} title="Include when sending to client">
+                                    ` : ''}
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs font-extrabold text-slate-900 truncate">${esc(d.title)}</span>
+                                            <div class="flex items-center gap-1 shrink-0">
+                                                ${d.edited ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-amber-100 text-amber-800">Edited</span>' : ''}
+                                                ${statusBadge(d.status)}
+                                            </div>
+                                        </div>
+                                        <div class="text-[11px] text-slate-500 mt-1">Signer: ${esc(d.signerName || '—')} (${esc(d.signerRole || '')})</div>
                                     </div>
-                                    <div class="text-[11px] text-slate-500 mt-1">Signer: ${esc(d.signerName || '—')} (${esc(d.signerRole || '')})</div>
-                                </button>
-                            `).join('')}
+                                </div>
+                            `;}).join('')}
                         </div>
 
                         <div class="md:col-span-8 flex flex-col min-h-0 bg-slate-100">
@@ -106,54 +184,78 @@
                                         <div class="text-sm font-extrabold text-slate-900">${esc(activeDoc.title)}</div>
                                         <div class="text-[11px] text-slate-500">Template: ${esc(activeDoc.templateKey)} • Status: ${esc(activeDoc.status)}</div>
                                     </div>
-                                    ${activeDoc.status === 'DRAFT' ? `
-                                        <button type="button" id="dd-toggle-edit" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
-                                            ${isEditing ? 'Back to Preview' : 'Edit Draft'}
-                                        </button>
-                                    ` : ''}
+                                    <div class="flex items-center gap-2">
+                                        ${activeDoc.docxBase64 ? `
+                                            <a href="/api/draft-documents/${activeDoc.id}/download" target="_blank" class="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 hover:bg-blue-100 cursor-pointer">
+                                                Download .docx
+                                            </a>
+                                        ` : ''}
+                                        ${activeDoc.status === 'DRAFT' ? `
+                                            <button type="button" id="dd-toggle-edit" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                                                ${isEditing ? 'Back to Preview' : 'Edit Draft'}
+                                            </button>
+                                        ` : ''}
+                                    </div>
                                 </div>
                                 <div class="flex-1 overflow-y-auto p-6">
                                     ${isEditing ? `
-                                        <div class="space-y-3">
-                                            <textarea id="dd-edit-html" rows="18" class="w-full p-3 text-xs font-mono border border-slate-300 rounded-xl bg-white">${esc(activeDoc.htmlContent || '')}</textarea>
+                                        <div class="space-y-3 max-w-3xl mx-auto">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs">
+                                                <div class="flex items-center gap-1">
+                                                    <button type="button" onclick="document.execCommand('bold')" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs font-extrabold text-slate-700 cursor-pointer" title="Bold">B</button>
+                                                    <button type="button" onclick="document.execCommand('italic')" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs italic font-serif font-bold text-slate-700 cursor-pointer" title="Italic">I</button>
+                                                    <button type="button" onclick="document.execCommand('underline')" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs underline font-bold text-slate-700 cursor-pointer" title="Underline">U</button>
+                                                    <span class="mx-1 text-slate-300">|</span>
+                                                    <button type="button" onclick="document.execCommand('undo')" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">Undo</button>
+                                                    <button type="button" onclick="document.execCommand('redo')" class="px-2.5 py-1 rounded-lg hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer">Redo</button>
+                                                </div>
+                                                <span class="text-[11px] font-semibold text-blue-600">Click anywhere in the document below to edit text directly</span>
+                                            </div>
+                                            <div id="dd-edit-visual" contenteditable="true" class="bg-white border-2 border-blue-400 rounded-xl shadow-sm p-8 min-h-[420px] outline-none focus:ring-4 focus:ring-blue-500/10">${activeDoc.htmlContent || ''}</div>
                                             <div class="flex justify-end">
-                                                <button type="button" id="dd-save-edit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer">Save Changes</button>
+                                                <button type="button" id="dd-save-edit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-sm">Save Changes</button>
                                             </div>
                                         </div>
                                     ` : `
-                                        <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-8 max-w-3xl mx-auto">
-                                            ${activeDoc.htmlContent || ''}
-                                        </div>
+                                        <div id="dd-preview-host" class="w-full overflow-x-auto"></div>
                                     `}
                                 </div>
                             ` : `
-                                <div class="flex-1 flex items-center justify-center text-sm text-slate-400">Select or generate a document to preview.</div>
+                                <div class="flex-1 flex items-center justify-center text-sm text-slate-400 p-10">Select or generate a document to preview.</div>
                             `}
                         </div>
                     </div>
                 </div>
             `;
 
-            modal.querySelector('#dd-close-btn').onclick = () => modal.classList.add('hidden');
-            modal.querySelector('#dd-generate-btn').onclick = generateDocs;
+            const closeBtn = hostEl.querySelector('#dd-close-btn');
+            if (closeBtn) closeBtn.onclick = () => hostEl.classList.add('hidden');
+            hostEl.querySelector('#dd-generate-btn').onclick = generateDocs;
 
-            const sendBtn = modal.querySelector('#dd-send-btn');
+            const sendBtn = hostEl.querySelector('#dd-send-btn');
             if (sendBtn) {
                 sendBtn.onclick = async () => {
-                    if (!confirm(`Send ${draftCount} document(s) to Client Portal for e-signature?`)) return;
+                    const idsToSend = draftDocs.filter(d => selectedIds.has(d.id)).map(d => d.id);
+                    if (idsToSend.length === 0) {
+                        alert('Please select at least one draft document to send.');
+                        return;
+                    }
+                    if (!confirm(`Send ${idsToSend.length} selected document(s) to Client Portal for e-signature?`)) return;
                     sendBtn.disabled = true;
                     sendBtn.innerText = 'Sending...';
                     const res = await fetch(`/api/admin/applications/${appId}/draft-documents/send`, {
                         method: 'POST',
                         headers,
-                        body: JSON.stringify({})
+                        body: JSON.stringify({ documentIds: idsToSend })
                     });
                     if (res.ok) {
                         const out = await res.json();
                         docs = out.documents || docs;
                         isEditing = false;
+                        manualSelection = false;
+                        syncSelectionFromDocs();
                         render();
-                        alert('Documents sent to Client Portal for signature!');
+                        alert(`${idsToSend.length} document(s) sent to Client Portal for signature!`);
                     } else {
                         alert('Failed to send documents.');
                         render();
@@ -161,7 +263,43 @@
                 };
             }
 
-            modal.querySelectorAll('.dd-doc-item').forEach(btn => {
+            const selAllBtn = hostEl.querySelector('#dd-sel-all');
+            if (selAllBtn) {
+                selAllBtn.onclick = () => {
+                    manualSelection = true;
+                    selectedIds = new Set(draftDocs.map(d => d.id));
+                    render();
+                };
+            }
+            const selEditedBtn = hostEl.querySelector('#dd-sel-edited');
+            if (selEditedBtn) {
+                selEditedBtn.onclick = () => {
+                    manualSelection = true;
+                    selectedIds = new Set(draftDocs.filter(d => d.edited).map(d => d.id));
+                    render();
+                };
+            }
+            const selNoneBtn = hostEl.querySelector('#dd-sel-none');
+            if (selNoneBtn) {
+                selNoneBtn.onclick = () => {
+                    manualSelection = true;
+                    selectedIds = new Set();
+                    render();
+                };
+            }
+
+            hostEl.querySelectorAll('.dd-doc-check').forEach(cb => {
+                cb.onclick = (e) => {
+                    e.stopPropagation();
+                    manualSelection = true;
+                    const id = cb.dataset.docId;
+                    if (cb.checked) selectedIds.add(id);
+                    else selectedIds.delete(id);
+                    render();
+                };
+            });
+
+            hostEl.querySelectorAll('.dd-doc-item').forEach(btn => {
                 btn.onclick = () => {
                     activeIdx = Number(btn.dataset.docIdx);
                     isEditing = false;
@@ -169,15 +307,16 @@
                 };
             });
 
-            const toggleEdit = modal.querySelector('#dd-toggle-edit');
+            const toggleEdit = hostEl.querySelector('#dd-toggle-edit');
             if (toggleEdit) {
                 toggleEdit.onclick = () => { isEditing = !isEditing; render(); };
             }
 
-            const saveEdit = modal.querySelector('#dd-save-edit');
+            const saveEdit = hostEl.querySelector('#dd-save-edit');
             if (saveEdit && activeDoc) {
                 saveEdit.onclick = async () => {
-                    const htmlContent = modal.querySelector('#dd-edit-html').value;
+                    const visualEl = hostEl.querySelector('#dd-edit-visual');
+                    const htmlContent = visualEl ? visualEl.innerHTML : (activeDoc.htmlContent || '');
                     const res = await fetch(`/api/admin/draft-documents/${activeDoc.id}`, {
                         method: 'PUT',
                         headers,
@@ -186,15 +325,22 @@
                     if (res.ok) {
                         docs[activeIdx] = await res.json();
                         isEditing = false;
+                        manualSelection = false;
+                        syncSelectionFromDocs();
                         render();
                     }
                 };
+            }
+
+            if (!isEditing && activeDoc) {
+                const previewHost = hostEl.querySelector('#dd-preview-host');
+                renderDocxIntoContainer(previewHost, activeDoc.docxBase64, activeDoc.htmlContent);
             }
         }
 
         await loadDocs();
         render();
-    };
+    }
 
     window.renderClientDraftSignaturePanel = async function (container, portalState) {
         if (!container || !portalState?.user?.id) return;
@@ -262,7 +408,7 @@
                         <button type="button" id="cs-close" class="px-3 py-1.5 rounded-lg bg-slate-700 text-xs font-bold cursor-pointer">Close</button>
                     </div>
                     <div class="flex-1 overflow-y-auto p-6 bg-slate-100 space-y-5">
-                        <div class="bg-white border border-slate-200 rounded-xl p-8 shadow-sm">${doc.htmlContent || ''}</div>
+                        <div id="cs-preview-host" class="w-full overflow-x-auto"></div>
                         ${doc.status !== 'SIGNED' ? `
                             <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
                                 <div class="text-xs font-extrabold text-slate-900 uppercase">E-Signature</div>
@@ -289,6 +435,7 @@
             `;
 
             modal.querySelector('#cs-close').onclick = () => modal.classList.add('hidden');
+            renderDocxIntoContainer(modal.querySelector('#cs-preview-host'), doc.docxBase64, doc.htmlContent);
             const canvas = modal.querySelector('#cs-canvas');
             if (canvas) {
                 const ctx = canvas.getContext('2d');

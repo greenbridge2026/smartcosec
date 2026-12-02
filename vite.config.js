@@ -56,6 +56,7 @@ export default defineConfig(({ mode }) => {
           adminDashboard: resolve(__dirname, 'admin/dashboard.html'),
           adminSidebar: resolve(__dirname, 'admin/admin-sidebar.js'),
           adminApplications: resolve(__dirname, 'admin/applications.html'),
+          adminApplicationDetail: resolve(__dirname, 'admin/application-detail.html'),
           adminBlogs: resolve(__dirname, 'admin/blogs.html'),
           adminCompliance: resolve(__dirname, 'admin/compliance.html'),
           adminTasks: resolve(__dirname, 'admin/tasks.html'),

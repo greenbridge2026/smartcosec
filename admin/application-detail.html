@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applications & Incorporations | Globalisor Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="/payment-gate.js"></script>
+    <script src="/doc-drafting.js"></script>
+    <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
+    <script>
+        // Authentication Check
+        if (!localStorage.getItem('admin_auth') && !localStorage.getItem('staff_auth')) {
+            window.location.href = '/admin';
+        }
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'], outfit: ['Outfit', 'sans-serif'] },
+                    colors: {
+                        slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 800: '#1e293b', 900: '#0f172a' },
+                        primary: '#0f172a', accent: '#3b82f6'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .top-nav {
+            height: 60px;
+            background: #ffffff;
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            padding: 0 1.5rem;
+            z-index: 9999;
+            gap: 0.5rem;
+            justify-content: space-between;
+        }
+
+        .main-container {
+            padding: 2rem;
+            max-width: 1600px;
+            margin-left: 240px !important;
+            margin-right: auto;
+        }
+
+        .module-nav-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.65rem 1rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #64748b;
+            transition: all 0.2s;
+            cursor: pointer !important;
+            border: none;
+            background: transparent;
+            white-space: nowrap;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+
+        .module-nav-btn:hover {
+            color: #0f172a;
+            background: #ffffff;
+        }
+
+        .module-nav-btn.active {
+            color: #0f172a;
+            background: white !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .top-nav>div:nth-child(2),
+        #module-switcher {
+            position: fixed !important;
+            top: 60px !important;
+            left: 0 !important;
+            width: 240px !important;
+            height: calc(100vh - 60px) !important;
+            background: #ffffff !important;
+            backdrop-filter: blur(20px) !important;
+            border-right: 1px solid #e2e8f0 !important;
+            border-top: none !important;
+            border-left: none !important;
+            border-bottom: none !important;
+            border-radius: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            padding: 1.5rem 1rem !important;
+            gap: 0.5rem !important;
+            align-items: stretch !important;
+            justify-content: flex-start !important;
+            z-index: 9998 !important;
+            box-shadow: none !important;
+        }
+
+        .submenu-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            transition: all 0.3s ease;
+        }
+
+        .submenu-container.hidden {
+            display: none !important;
+        }
+
+        .submenu-arrow {
+            transition: transform 0.2s ease;
+        }
+
+        .badge-tab {
+            transition: all 0.2s ease;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+
+        /* --- SMART FUTURISTIC LOADERS --- */
+        @keyframes smartOrbit {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        @keyframes smartOrbitReverse {
+            0% {
+                transform: rotate(360deg);
+            }
+
+            100% {
+                transform: rotate(0deg);
+            }
+        }
+
+        @keyframes smartPulseCore {
+
+            0%,
+            100% {
+                transform: scale(0.92);
+                opacity: 0.75;
+                filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.7));
+            }
+
+            50% {
+                transform: scale(1.08);
+                opacity: 1;
+                filter: drop-shadow(0 0 20px rgba(99, 102, 241, 0.95));
+            }
+        }
+
+        @keyframes smartShimmer {
+            0% {
+                background-position: -200% 0;
+            }
+
+            100% {
+                background-position: 200% 0;
+            }
+        }
+
+        @keyframes smartWaveText {
+
+            0%,
+            100% {
+                opacity: 0.4;
+                transform: translateY(0);
+            }
+
+            50% {
+                opacity: 1;
+                transform: translateY(-3px);
+            }
+        }
+
+        .smart-shimmer {
+            background: linear-gradient(90deg, #f8fafc 25%, #e2e8f0 50%, #f8fafc 75%);
+            background-size: 200% 100%;
+            animation: smartShimmer 1.5s infinite ease-in-out;
+        }
+
+        .smart-orbit-ring {
+            animation: smartOrbit 2.4s linear infinite;
+        }
+
+        .smart-orbit-ring-fast {
+            animation: smartOrbitReverse 1.4s linear infinite;
+        }
+
+        .smart-pulse-node {
+            animation: smartPulseCore 2s ease-in-out infinite;
+        }
+
+        .smart-dot-1 {
+            animation: smartWaveText 1.4s infinite ease-in-out 0s;
+        }
+
+        .smart-dot-2 {
+            animation: smartWaveText 1.4s infinite ease-in-out 0.2s;
+        }
+
+        .smart-dot-3 {
+            animation: smartWaveText 1.4s infinite ease-in-out 0.4s;
+        }
+    </style>
+    <script type="module" src="admin-sidebar.js"></script>
+    <script src="/tenant-fetch.js"></script>
+</head>
+
+<body>
+    <nav class="top-nav">
+        <div class="flex items-center gap-4">
+            <div class="flex flex-col leading-none cursor-pointer" onclick="window.location.href='dashboard.html'">
+                <span class="font-outfit font-bold text-slate-900 text-sm uppercase tracking-wider">Admin</span>
+                <span class="font-outfit font-bold text-slate-900 text-sm uppercase tracking-wider">Portal</span>
+            </div>
+        </div>
+        <div id="module-switcher" class="flex items-center gap-1 bg-white/60 p-1 rounded-xl border border-white/80">
+            <button onclick="window.location.href='dashboard.html'" class="module-nav-btn" id="btn-clients"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg> Clients</button>
+            <button onclick="window.location.href='applications.html'" class="module-nav-btn active"
+                id="btn-applications"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+                    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                    <path d="M10 9H8" />
+                    <path d="M16 13H8" />
+                    <path d="M16 17H8" />
+                </svg> Applications</button>
+            <button onclick="window.location.href='kyc.html'" class="module-nav-btn" id="btn-kyc"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                </svg> KYC Review</button>
+            <button onclick="window.location.href='compliance.html'" class="module-nav-btn" id="btn-compliance"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="m16 16 3-8 3 8c-.87.65-2.24.83-3 .83s-2.13-.18-3-.83Z" />
+                    <path d="m2 16 3-8 3 8c-.87.65-2.24.83-3 .83s-2.13-.18-3-.83Z" />
+                    <path d="M7 21h10" />
+                    <path d="M12 3v18" />
+                    <path d="M3 7h18" />
+                </svg> Compliance</button>
+            <button onclick="window.location.href='reports.html'" class="module-nav-btn" id="btn-reports"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M3 3v18h18" />
+                    <path d="M18 17V9" />
+                    <path d="M13 17V5" />
+                    <path d="M8 17v-3" />
+                </svg> Reports</button>
+            <button onclick="window.location.href='messages.html'" class="module-nav-btn" id="btn-messages"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg> Messages</button>
+            <button onclick="window.location.href='content.html'" class="module-nav-btn" id="btn-content"><svg
+                    xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                    class="w-4 h-4 shrink-0">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                </svg> Content</button>
+
+            <!-- Services Accordion Group -->
+            <div class="w-full flex flex-col gap-0.5">
+                <button onclick="toggleSubmenu('services-submenu')" class="module-nav-btn" id="btn-services">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                        class="w-4 h-4 shrink-0">
+                        <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
+                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                    </svg>
+                    <span class="flex-1 text-left">Services</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                        class="w-3.5 h-3.5 submenu-arrow transition-transform duration-200 shrink-0">
+                        <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                </button>
+                <div id="services-submenu" class="submenu-container hidden pl-6 flex flex-col gap-0.5 mt-0.5">
+                    <button onclick="window.location.href='blogs.html'" class="module-nav-btn py-1.5 text-[0.75rem]"
+                        id="btn-blogs"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                            stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0">
+                            <rect width="18" height="18" x="3" y="3" rx="2" />
+                            <path d="M3 9h18" />
+                            <path d="M9 21V9" />
+                        </svg> Blogs</button>
+                    <button onclick="window.location.href='countries.html'" class="module-nav-btn py-1.5 text-[0.75rem]"
+                        id="btn-countries"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                            stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                            <path d="M2 12h20" />
+                        </svg> Countries</button>
+                    <button onclick="window.location.href='users.html'" class="module-nav-btn py-1.5 text-[0.75rem]"
+                        id="btn-users"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                            stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 shrink-0">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <line x1="19" x2="19" y1="8" y2="14" />
+                            <line x1="22" x2="16" y1="11" y2="11" />
+                        </svg> Users</button>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center justify-end gap-3 relative">
+            <div class="flex items-center gap-3 pl-4 border-l border-slate-200">
+                <div
+                    class="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white font-bold text-xs">
+                    A</div>
+                <div class="flex flex-col">
+                    <div class="text-xs font-semibold text-slate-800">Admin Team</div>
+                    <button
+                        onclick="localStorage.removeItem('admin_auth'); localStorage.removeItem('token'); window.location.href='/admin'"
+                        class="text-[10px] text-red-500 font-bold hover:underline text-left leading-none">Sign
+                        Out</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-container">
+        <div class="space-y-6 hidden" id="applications-view">
+            <!-- Header -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-3xl font-extrabold font-outfit text-slate-900 tracking-tight">Applications &
+                        Incorporations</h2>
+                    <p class="text-slate-500 text-sm mt-1">Review incoming pre-registration requests, inspect client
+                        requirements, approve and assign to staff.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="fetchApplications()"
+                        class="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl shadow-sm hover:bg-slate-50 transition-all">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filter Tabs -->
+            <div class="flex items-center gap-2 border-b border-slate-200 pb-3">
+                <button onclick="setTabFilter('pending')" id="tab-pending"
+                    class="badge-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-sm">
+                    <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                    Pending Approval
+                    <span id="badge-pending-count"
+                        class="px-2 py-0.5 bg-white/20 text-white rounded-full text-[10px] font-extrabold">0</span>
+                </button>
+                <button onclick="setTabFilter('rejected')" id="tab-rejected"
+                    class="badge-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+                    <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                    Revision Needed / Rejected
+                    <span id="badge-rejected-count"
+                        class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[10px] font-extrabold">0</span>
+                </button>
+                <button onclick="setTabFilter('all')" id="tab-all"
+                    class="badge-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+                    <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                    All Review Queue
+                    <span id="badge-all-count"
+                        class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[10px] font-extrabold">0</span>
+                </button>
+            </div>
+
+            <!-- Search & Filters -->
+            <div
+                class="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600">
+                <div class="relative flex-1 min-w-[260px]">
+                    <i data-lucide="search"
+                        class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input id="app-search-input" oninput="filterApplications()" type="text"
+                        placeholder="Search by Company Name, Applicant, Email, or Status..."
+                        class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 outline-none text-slate-800">
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-400">Status:</span>
+                    <select id="filter-status" onchange="filterApplications()"
+                        class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 outline-none font-bold text-slate-700">
+                        <option value="All">All Statuses</option>
+                        <option value="pending">Pending Approval / Review</option>
+                        <option value="under review">Under Review</option>
+                        <option value="rejected">Revision Needed / Rejected</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-400">Priority:</span>
+                    <select id="filter-priority" onchange="filterApplications()"
+                        class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 outline-none font-bold text-slate-700">
+                        <option value="All">All Priorities</option>
+                        <option value="Urgent">Urgent</option>
+                        <option value="High">High</option>
+                        <option value="Normal">Normal</option>
+                        <option value="Low">Low</option>
+                    </select>
+                </div>
+                <button onclick="deleteAllApplications()"
+                    class="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm ml-auto">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear All Applications
+                </button>
+            </div>
+
+            <!-- Table Container -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200">
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                Proposed Company</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                Applicant / Client</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                Assigned Staff</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status
+                            </th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment
+                                Status</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                Priority</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">ACRA
+                                Name Check</th>
+                            <th
+                                class="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">
+                                Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="applications-table-body" class="divide-y divide-slate-100">
+                        <tr>
+                            <td colspan="8" class="p-10 text-center">
+                                <div class="flex flex-col items-center justify-center py-6">
+                                    <div class="relative w-20 h-20 mb-4 flex items-center justify-center">
+                                        <div
+                                            class="absolute inset-0 rounded-full bg-blue-500/15 blur-xl smart-pulse-node">
+                                        </div>
+                                        <div
+                                            class="absolute inset-0 rounded-full border-2 border-dashed border-blue-500/40 smart-orbit-ring">
+                                        </div>
+                                        <div
+                                            class="absolute inset-2 rounded-full border-2 border-indigo-500/60 border-t-transparent border-l-transparent smart-orbit-ring-fast">
+                                        </div>
+                                        <div
+                                            class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-500 shadow-lg shadow-blue-500/30 flex items-center justify-center text-white smart-pulse-node">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
+                                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round">
+                                                <path
+                                                    d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <div
+                                        class="flex items-center gap-1.5 text-xs font-bold text-slate-700 tracking-wide uppercase font-outfit">
+                                        <span>Synchronizing applications</span>
+                                        <span
+                                            class="inline-flex gap-0.5 text-blue-600 font-extrabold text-sm leading-none">
+                                            <span class="smart-dot-1">.</span>
+                                            <span class="smart-dot-2">.</span>
+                                            <span class="smart-dot-3">.</span>
+                                        </span>
+                                    </div>
+                                    <span class="text-[11px] font-medium text-slate-400 mt-1">Fetching live queue from
+                                        server</span>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="h-40 w-full"></div>
+        </div>
+        <!-- Full-Page Application Review Container -->
+        <div id="review-modal" class="w-full">
+            <div class="bg-white rounded-3xl w-full shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+            <!-- Modal Header -->
+            <div
+                class="px-8 py-5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between border-b border-slate-700/60">
+                <div class="flex items-center gap-4">
+                    <div
+                        class="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner flex-shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-400" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+                            <path d="M9 22v-4h6v4" />
+                            <path d="M8 6h.01" />
+                            <path d="M16 6h.01" />
+                            <path d="M12 6h.01" />
+                            <path d="M12 10h.01" />
+                            <path d="M12 14h.01" />
+                            <path d="M16 10h.01" />
+                            <path d="M16 14h.01" />
+                            <path d="M8 10h.01" />
+                            <path d="M8 14h.01" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <h3 id="modal-company-title" class="text-lg font-bold tracking-tight text-white">Company
+                                Details</h3>
+                            <span id="modal-app-ref-badge"
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-blue-500/20 text-blue-300 border border-blue-400/30 font-mono">APP</span>
+                            <span id="modal-status-badge"
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Under
+                                Review</span>
+                            <span id="modal-aml-header-badge"
+                                class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-slate-500/20 text-slate-300 border border-slate-400/30">AML:
+                                PENDING SCAN</span>
+                        </div>
+                        <p id="modal-applicant-subtitle" class="text-xs text-slate-300 mt-1 font-medium">Applicant: ...
+                        </p>
+                    </div>
+                </div>
+                <button onclick="closeReviewModal()"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all cursor-pointer shrink-0">
+                    ← Back to Applications
+                </button>
+            </div>
+
+            <!-- Body (Tabs + Content) -->
+            <div class="p-6 md:p-8 space-y-6 bg-slate-50/70"
+                id="modal-content-area">
+                <!-- Content injected dynamically -->
+            </div>
+
+            <!-- Modal Action Footer -->
+            <div
+                class="px-8 py-4 bg-white border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 flex-shrink-0"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                        <path d="m9 12 2 2 4-4" />
+                    </svg>
+                    <span>Incorporation application review for compliance officer assignment and approval.</span>
+                </div>
+                <div class="flex items-center gap-2.5 w-full md:w-auto">
+                    <button onclick="openRejectReasonSection()"
+                        class="px-4 py-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="m15 9-6 6" />
+                            <path d="m9 9 6 6" />
+                        </svg>
+                        Needs Revision
+                    </button>
+                    <button onclick="openApproveStaffSection()"
+                        class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                        Approve & Assign
+                    </button>
+                    <button onclick="closeReviewModal()"
+                        class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    </main>
+
+    <!-- Approve & Assign Staff Drawer / Dialog -->
+    <div id="approve-dialog"
+        class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10010] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl p-6 flex flex-col space-y-5">
+            <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-600" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <polyline points="16 11 18 13 22 9" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-slate-900 text-base">Approve & Assign Staff</h4>
+                        <p class="text-xs text-slate-500">Select which team member will handle this incorporation</p>
+                    </div>
+                </div>
+                <button onclick="closeApproveStaffSection()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Assign to Staff Member *</label>
+                    <select id="approve-staff-select"
+                        class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20">
+                        <option value="">-- Select Staff Member --</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Task Priority</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <label
+                            class="flex items-center justify-center gap-2 p-2.5 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50 has-[:checked]:text-blue-600">
+                            <input type="radio" name="approve-priority" value="NORMAL" class="hidden">
+                            Normal
+                        </label>
+                        <label
+                            class="flex items-center justify-center gap-2 p-2.5 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-50 has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/50 has-[:checked]:text-amber-600">
+                            <input type="radio" name="approve-priority" value="HIGH" checked class="hidden">
+                            High
+                        </label>
+                        <label
+                            class="flex items-center justify-center gap-2 p-2.5 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-50 has-[:checked]:border-red-600 has-[:checked]:bg-red-50/50 has-[:checked]:text-red-600">
+                            <input type="radio" name="approve-priority" value="URGENT" class="hidden">
+                            Urgent
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Admin Instructions / Handover
+                        Notes</label>
+                    <textarea id="approve-admin-notes" rows="3"
+                        placeholder="Add any special instructions or remarks for the staff..."
+                        class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20"></textarea>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3 pt-3 border-t border-slate-100">
+                <button onclick="closeApproveStaffSection()"
+                    class="flex-1 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
+                <button id="btn-confirm-approve" onclick="executeApplicationApproval()"
+                    class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                    </svg> Confirm Approval
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reject Reason Dialog -->
+    <div id="reject-dialog"
+        class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10010] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-lg shadow-2xl p-6 flex flex-col space-y-5">
+            <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-red-600" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                            <line x1="12" y1="9" x2="12" y2="13" />
+                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-slate-900 text-base">Return for Revision</h4>
+                        <p class="text-xs text-slate-500">Provide remarks to the applicant explaining what to fix</p>
+                    </div>
+                </div>
+                <button onclick="closeRejectReasonSection()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Revision / Rejection Reason *</label>
+                    <textarea id="reject-reason-text" rows="4"
+                        placeholder="e.g. Share capital allocation exceeds 100%, please upload clearer copy of passport photo page..."
+                        class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-red-500/20"></textarea>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3 pt-3 border-t border-slate-100">
+                <button onclick="closeRejectReasonSection()"
+                    class="flex-1 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
+                <button id="btn-confirm-reject" onclick="executeApplicationRejection()"
+                    class="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-md shadow-red-500/20 flex items-center justify-center gap-2 cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13" />
+                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                    </svg> Send Revision Request
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Document Preview Modal -->
+    <div id="doc-preview-modal"
+        class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[10030] hidden flex items-center justify-center p-4">
+        <div
+            class="bg-white rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in duration-200">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <span id="doc-preview-title" class="font-bold text-sm block">Document Preview</span>
+                        <span id="doc-preview-subtitle" class="text-[11px] text-slate-400 block">Uploaded verification
+                            document</span>
+                    </div>
+                </div>
+                <button onclick="closeDocPreviewModal()"
+                    class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="doc-preview-body"
+                class="p-6 flex-1 overflow-auto flex items-center justify-center bg-slate-100 min-h-[360px]">
+                <!-- Document preview injected dynamically -->
+            </div>
+            <div class="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-3">
+                <span class="text-xs text-slate-400 font-medium">Verify that the document is legible and matches
+                    registered details.</span>
+                <div class="flex items-center gap-2">
+                    <a id="doc-preview-download-btn" href="#" download="document" target="_blank"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm transition-all">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Document
+                    </a>
+                    <button onclick="closeDocPreviewModal()"
+                        class="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold rounded-xl transition-all">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-[10020] flex flex-col gap-2"></div>
+
+    <script>
+        let allApplications = [];
+        let staffList = [];
+        let activeTabFilter = 'pending';
+        let currentReviewingApp = null;
+
+        function sanitizeApplicantText(str, fallback = '') {
+            if (!str || typeof str !== 'string') return fallback;
+            // Strip script blocks and content completely (constructed dynamically to avoid terminating HTML script tag)
+            let clean = str.replace(new RegExp('<script[\\s\\S]*?<\\/script>', 'gi'), '');
+            // Strip any remaining HTML tags
+            clean = clean.replace(/<[^>]+>/g, '');
+            // Strip suspicious execution / injection patterns
+            clean = clean.replace(/fetch\s*\([^)]*\)/gi, '');
+            clean = clean.replace(/document\.cookie/gi, '');
+            clean = clean.replace(/javascript\s*:/gi, '');
+            clean = clean.replace(/\b(alert|eval|prompt)\s*\([^)]*\)/gi, '');
+            clean = clean.trim().replace(/\s+/g, ' ');
+            return clean || fallback;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function getModalSvg(name, cls = "w-4 h-4") {
+            const icons = {
+                'building': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>`,
+                'building-2': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`,
+                'search': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+                'briefcase': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`,
+                'users': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+                'pie-chart': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>`,
+                'user-check': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>`,
+                'shield': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>`,
+                'shield-check': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`,
+                'shield-alert': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
+                'map-pin': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`,
+                'navigation': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`,
+                'user': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+                'x': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+                'x-circle': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
+                'check': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+                'check-circle': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+                'alert-triangle': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+                'sparkles': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>`,
+                'loader-2': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls} animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+                'eye': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+                'file-check': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>`,
+                'send': `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`
+            };
+            return icons[name] || `<i data-lucide="${name}" class="${cls}"></i>`;
+        }
+
+        function getAvatarInitial(name, fallback = 'A') {
+            const clean = sanitizeApplicantText(name, '');
+            const match = clean.match(/[a-zA-Z0-9]/);
+            return match ? match[0].toUpperCase() : fallback;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-600 text-white' : (type === 'error' ? 'bg-red-600 text-white' : 'bg-slate-800 text-white');
+            const icon = type === 'success' ? 'check-circle' : (type === 'error' ? 'alert-circle' : 'info');
+            toast.className = `${bgClass} px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs font-bold animate-in slide-in-from-right duration-300`;
+            toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4"></i> <span>${message}</span>`;
+            container.appendChild(toast);
+            if (window.lucide) lucide.createIcons();
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        async function loadStaffList() {
+            let remoteStaff = [];
+            try {
+                const authObj = JSON.parse(localStorage.getItem('admin_auth') || '{}');
+                const token = authObj.token;
+                const res = await fetch('/api/admin/staff', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (res.ok) {
+                    remoteStaff = await res.json();
+                }
+            } catch (e) {
+                console.error("Failed to load remote staff", e);
+            }
+
+            let localStaff = [];
+            try {
+                localStaff = JSON.parse(localStorage.getItem('local_staff_accounts') || '[]');
+            } catch (e) { }
+
+            const mergedMap = new Map();
+            remoteStaff.forEach(s => {
+                const fullName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || s.name || s.email;
+                if (fullName) mergedMap.set(fullName.toLowerCase(), { id: s.id, name: fullName, email: s.email });
+            });
+            localStaff.forEach(s => {
+                const fullName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || s.name || s.email;
+                if (fullName && !mergedMap.has(fullName.toLowerCase())) {
+                    mergedMap.set(fullName.toLowerCase(), { id: s.id || ('local_' + Date.now()), name: fullName, email: s.email });
+                }
+            });
+
+            staffList = Array.from(mergedMap.values());
+
+            // Populate staff dropdown
+            const select = document.getElementById('approve-staff-select');
+            if (select) {
+                select.innerHTML = '<option value="">-- Select Staff Member --</option>' +
+                    staffList.map(s => `<option value="${s.id}" data-name="${s.name}">${s.name} (${s.email || 'Staff'})</option>`).join('');
+            }
+        }
+
+        async function fetchCounts() {
+            try {
+                const res = await fetch('/api/applications/counts');
+                if (res.ok) {
+                    const counts = await res.json();
+                    const badgePending = document.getElementById('badge-pending-count');
+                    const badgeRejected = document.getElementById('badge-rejected-count');
+                    const badgeAll = document.getElementById('badge-all-count');
+
+                    if (badgePending) badgePending.innerText = counts.pending ?? 0;
+                    if (badgeRejected) badgeRejected.innerText = counts.rejected ?? 0;
+                    if (badgeAll) badgeAll.innerText = counts.all ?? 0;
+                }
+            } catch (e) {
+                console.warn("Could not fetch application counts", e);
+            }
+        }
+
+        function renderSmartTableLoader() {
+            return `
+                <tr>
+                    <td colspan="8" class="p-10 text-center">
+                        <div class="flex flex-col items-center justify-center py-6">
+                            <!-- Smart Dual-Orbit Hologram Spinner -->
+                            <div class="relative w-20 h-20 mb-4 flex items-center justify-center">
+                                <div class="absolute inset-0 rounded-full bg-blue-500/15 blur-xl smart-pulse-node"></div>
+                                <div class="absolute inset-0 rounded-full border-2 border-dashed border-blue-500/40 smart-orbit-ring"></div>
+                                <div class="absolute inset-2 rounded-full border-2 border-indigo-500/60 border-t-transparent border-l-transparent smart-orbit-ring-fast"></div>
+                                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-500 shadow-lg shadow-blue-500/30 flex items-center justify-center text-white smart-pulse-node">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+                                    </svg>
+                                </div>
+                            </div>
+                            <!-- Dynamic Glowing Status Caption -->
+                            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 tracking-wide uppercase font-outfit">
+                                <span>Synchronizing applications</span>
+                                <span class="inline-flex gap-0.5 text-blue-600 font-extrabold text-sm leading-none">
+                                    <span class="smart-dot-1">.</span>
+                                    <span class="smart-dot-2">.</span>
+                                    <span class="smart-dot-3">.</span>
+                                </span>
+                            </div>
+                            <span class="text-[11px] font-medium text-slate-400 mt-1">Fetching live queue from server</span>
+                        </div>
+                    </td>
+                </tr>
+                <!-- Shimmer Skeleton Rows -->
+                ${[1, 2, 3].map(() => `
+                    <tr class="animate-pulse">
+                        <td class="px-6 py-4"><div class="h-4 w-40 rounded-lg smart-shimmer mb-1.5"></div><div class="h-3 w-24 rounded smart-shimmer"></div></td>
+                        <td class="px-6 py-4"><div class="h-4 w-32 rounded-lg smart-shimmer mb-1.5"></div><div class="h-3 w-28 rounded smart-shimmer"></div></td>
+                        <td class="px-6 py-4"><div class="h-6 w-24 rounded-full smart-shimmer"></div></td>
+                        <td class="px-6 py-4"><div class="h-6 w-20 rounded-full smart-shimmer"></div></td>
+                        <td class="px-6 py-4"><div class="h-5 w-16 rounded-md smart-shimmer"></div></td>
+                        <td class="px-6 py-4"><div class="h-4 w-28 rounded smart-shimmer"></div></td>
+                        <td class="px-6 py-4 text-right"><div class="h-8 w-24 rounded-xl smart-shimmer ml-auto"></div></td>
+                    </tr>
+                `).join('')}
+            `;
+        }
+
+        async function fetchApplications(tab = activeTabFilter, isSilent = false) {
+            const tableBody = document.getElementById('applications-table-body');
+            if (tableBody && !isSilent && (!allApplications || allApplications.length === 0)) {
+                tableBody.innerHTML = renderSmartTableLoader();
+            }
+
+            try {
+                const staffPromise = loadStaffList();
+                const countsPromise = fetchCounts();
+                const appPromise = fetch(`/api/applications?tab=${encodeURIComponent(tab)}${tab === 'all' ? '&all=true' : ''}`).then(r => r.ok ? r.json() : []);
+
+                const [_, __, apps] = await Promise.all([staffPromise, countsPromise, appPromise]);
+                allApplications = apps || [];
+
+                if (allApplications && Array.isArray(allApplications)) {
+                    // Sort newest applications first
+                    allApplications.sort((a, b) => {
+                        const tA = a.timestamp || (a.date ? new Date(a.date).getTime() : 0);
+                        const tB = b.timestamp || (b.date ? new Date(b.date).getTime() : 0);
+                        if (tB !== tA) return tB - tA;
+                        return String(b.id || b.rawId || '').localeCompare(String(a.id || a.rawId || ''));
+                    });
+
+                    filterApplications();
+                }
+            } catch (e) {
+                console.error("Failed to fetch applications", e);
+                if (!isSilent) {
+                    showToast("Could not load applications from server.", "error");
+                }
+            }
+        }
+
+        window.setTabFilter = function (tab) {
+            activeTabFilter = tab;
+            ['pending', 'rejected', 'all'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if (btn) {
+                    if (t === tab) {
+                        btn.className = 'badge-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-sm';
+                    } else {
+                        btn.className = 'badge-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50';
+                    }
+                }
+            });
+            // Load filtered data from backend for selected tab
+            fetchApplications(tab);
+        };
+
+        window.filterApplications = function () {
+            const statusFilter = document.getElementById('filter-status').value;
+            const priorityFilter = document.getElementById('filter-priority').value;
+            const searchQuery = (document.getElementById('app-search-input')?.value || '').toLowerCase().trim();
+
+            const filtered = allApplications.filter((app, idx) => {
+                const s = (app.status || 'pending').toLowerCase();
+                const p = (app.priority || 'Normal').toLowerCase();
+
+                // Status Dropdown Filter
+                if (statusFilter !== 'All') {
+                    if (!s.includes(statusFilter.toLowerCase())) return false;
+                }
+
+                // Priority Filter
+                if (priorityFilter !== 'All') {
+                    if (p !== priorityFilter.toLowerCase()) return false;
+                }
+
+                // Search query
+                if (searchQuery) {
+                    const matchBusiness = (app.business || '').toLowerCase().includes(searchQuery);
+                    const matchClient = (app.client || '').toLowerCase().includes(searchQuery);
+                    const matchId = String(app.id || app.rawId || '').toLowerCase().includes(searchQuery);
+                    const matchStaff = (app.staff || app.assignedStaffName || '').toLowerCase().includes(searchQuery);
+                    const namesList = Array.isArray(app.data?.names) ? app.data.names.join(' ').toLowerCase() : '';
+                    const matchNames = namesList.includes(searchQuery);
+                    if (!matchBusiness && !matchClient && !matchId && !matchStaff && !matchNames) return false;
+                }
+
+                return true;
+            });
+
+            renderTable(filtered);
+        };
+
+        function getNameBadges(data) {
+            if (!data) return '<span class="text-slate-300 text-[10px] italic">Not checked</span>';
+            let names = [];
+            if (Array.isArray(data.names) && data.names.length > 0) {
+                names = [...data.names];
+            } else if (data.companyName) {
+                names.push(data.companyName.trim());
+                if (data.alternativeCompanyName1) names.push(data.alternativeCompanyName1.trim());
+                if (data.alternativeCompanyName2) names.push(data.alternativeCompanyName2.trim());
+            } else if (data.proposedCompanyName) {
+                names.push(data.proposedCompanyName.trim());
+            }
+            if (names.length === 0) return '<span class="text-slate-300 text-[10px] italic">None</span>';
+
+            const checks = data.nameChecks || {};
+
+            return names.map((name, i) => {
+                if (!name) return '';
+                const check = checks[`names[${i}]`] || checks[name] || {};
+                const status = check.status || 'pending';
+                let dot = '⚪';
+                let style = 'bg-slate-100 text-slate-600 border-slate-200';
+                if (status === 'available') { dot = '🟢'; style = 'bg-emerald-50 text-emerald-700 border-emerald-200'; }
+                else if (status === 'taken' || status === 'invalid') { dot = '🔴'; style = 'bg-red-50 text-red-700 border-red-200'; }
+                else if (status === 'similar') { dot = '🟡'; style = 'bg-amber-50 text-amber-700 border-amber-200'; }
+
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${style} mr-1 mb-1">
+                    <span>${dot}</span> ${name.substring(0, 18)}${name.length > 18 ? '…' : ''}
+                </span>`;
+            }).filter(Boolean).join('');
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('applications-table-body');
+            if (!data || data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="p-12 text-center text-slate-400 italic">No applications found matching criteria.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.map((app, idx) => {
+                const staffName = app.staff && app.staff !== 'Sarah Lim' ? app.staff : (app.assignedStaffName || 'Unassigned');
+                const isUnassigned = !staffName || staffName === 'Unassigned';
+
+                const status = (app.status || 'pending').toLowerCase();
+                let statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-slate-100 text-slate-600">Pending</span>`;
+                if (status.includes('approved') || status.includes('completed')) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">Completed</span>`;
+                } else if (status.includes('rejected')) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-red-50 text-red-700 border border-red-200">Rejected</span>`;
+                } else if (status.includes('progress') || status.includes('assigned')) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">In Progress</span>`;
+                } else if (isUnassigned) {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-amber-50 text-amber-700 border border-amber-200">Open Queue</span>`;
+                } else {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-blue-50 text-blue-700 border border-blue-200">Under Review</span>`;
+                }
+
+                const nameBadges = getNameBadges(app.data);
+                const appId = app.id || app.rawId;
+
+                return `
+                <tr class="hover:bg-slate-50/80 transition-colors group">
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-slate-900 text-sm">${escapeHtml(sanitizeApplicantText(app.business, 'Singapore Pte Ltd'))}</div>
+                        <div class="text-[11px] text-slate-400">Incorporation Service</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-slate-800 text-xs">${escapeHtml(sanitizeApplicantText(app.client, 'Applicant'))}</div>
+                        <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(app.date || '')}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="inline-flex items-center gap-1.5 font-bold text-xs ${isUnassigned ? 'text-slate-400 italic' : 'text-slate-700'}">
+                            <span class="w-6 h-6 rounded-full ${isUnassigned ? 'bg-slate-200 text-slate-500' : 'bg-blue-100 text-blue-600'} flex items-center justify-center text-[10px]">
+                                ${isUnassigned ? '?' : staffName.charAt(0)}
+                            </span>
+                            ${staffName}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4">${statusBadge}</td>
+                    <td class="px-6 py-4">${typeof window.renderPaymentStatusBadge === 'function' ? window.renderPaymentStatusBadge(app) : '<span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-slate-100 text-slate-500">Not Set</span>'}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${app.priority === 'High' || app.priority === 'Urgent' ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-slate-100 text-slate-600'}">${app.priority || 'Normal'}</span>
+                    </td>
+                    <td class="px-6 py-4 max-w-xs">${nameBadges}</td>
+                    <td class="px-6 py-4 text-right">
+                        <div class="flex items-center justify-end gap-2">
+                            <button onclick="openReviewModal('${appId}')" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1">
+                                <i data-lucide="eye" class="w-3.5 h-3.5"></i> Review Details
+                            </button>
+                            <button onclick="deleteSingleApplication('${appId}', '${(app.business || 'Application').replace(/'/g, "\\'")}')" class="p-2 bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 hover:border-red-200 rounded-xl transition-all" title="Delete Application">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // --- DELETE APPLICATIONS LOGIC ---
+        window.deleteSingleApplication = async function (appId, businessName) {
+            if (!confirm(`Are you sure you want to permanently delete application for "${businessName}" (${appId})?`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/applications/${encodeURIComponent(appId)}`, {
+                    method: 'DELETE'
+                });
+                if (res.ok) {
+                    allApplications = allApplications.filter(a => a.id !== appId && a.rawId !== appId);
+                    filterApplications();
+                } else {
+                    alert('Failed to delete application.');
+                }
+            } catch (e) {
+                console.error('Error deleting application:', e);
+                alert('Network error while deleting application.');
+            }
+        };
+
+        window.deleteAllApplications = async function () {
+            if (!confirm('Are you sure you want to PERMANENTLY DELETE ALL applications?\nThis action cannot be undone.')) {
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/applications/all', {
+                    method: 'DELETE'
+                });
+                if (res.ok) {
+                    allApplications = [];
+                    filterApplications();
+                    alert('All applications deleted successfully.');
+                } else {
+                    alert('Failed to delete all applications.');
+                }
+            } catch (e) {
+                console.error('Error deleting all applications:', e);
+                alert('Network error while deleting applications.');
+            }
+        };
+
+        // --- REVIEW MODAL LOGIC ---
+        window.openReviewModal = async function (appId) {
+            const modal = document.getElementById('review-modal');
+            const contentArea = document.getElementById('modal-content-area');
+            contentArea.innerHTML = `
+                <div class="p-16 text-center flex flex-col items-center justify-center">
+                    <div class="relative w-24 h-24 mb-5 flex items-center justify-center">
+                        <div class="absolute inset-0 rounded-full bg-indigo-500/20 blur-xl smart-pulse-node"></div>
+                        <div class="absolute inset-0 rounded-full border-2 border-dashed border-indigo-500/50 smart-orbit-ring"></div>
+                        <div class="absolute inset-2.5 rounded-full border-2 border-violet-500/70 border-t-transparent border-r-transparent smart-orbit-ring-fast"></div>
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-xl shadow-indigo-500/40 flex items-center justify-center text-white smart-pulse-node">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800 tracking-wide uppercase font-outfit">
+                        <span>Decrypting Application Manifest</span>
+                        <span class="inline-flex gap-0.5 text-indigo-600 font-extrabold text-sm leading-none">
+                            <span class="smart-dot-1">.</span>
+                            <span class="smart-dot-2">.</span>
+                            <span class="smart-dot-3">.</span>
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-medium text-slate-400 mt-1">Retrieving verified KYC, AML screening, and company activity data</p>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+
+            const localApp = (window.allApplications || []).find(a => String(a.id || a.rawId) === String(appId));
+
+            try {
+                const res = await fetch(`/api/admin/applications/${appId}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    currentReviewingApp = data;
+                    renderReviewModalContent(data);
+                    return;
+                }
+            } catch (e) {
+                console.warn("API fetch failed, falling back to local dataset:", e);
+            }
+
+            if (localApp) {
+                currentReviewingApp = localApp;
+                renderReviewModalContent(localApp);
+            } else {
+                contentArea.innerHTML = `<div class="p-8 text-center text-red-500 font-bold">Could not load application details. Please try again.</div>`;
+            }
+        };
+
+        window.closeReviewModal = function () {
+            const from = new URLSearchParams(window.location.search).get('from');
+            window.location.href = from === 'staff' ? '/staff/dashboard.html' : '/admin/applications.html';
+        };
+
+        // Document Preview Helpers
+        window.previewAppDoc = function (docData, docName) {
+            const modal = document.getElementById('doc-preview-modal');
+            const titleEl = document.getElementById('doc-preview-title');
+            const bodyEl = document.getElementById('doc-preview-body');
+            const downloadBtn = document.getElementById('doc-preview-download-btn');
+
+            titleEl.innerText = docName || 'Uploaded Document';
+            downloadBtn.href = docData || '#';
+            downloadBtn.download = docName || 'document';
+
+            if (!docData) {
+                bodyEl.innerHTML = `<div class="text-slate-400 text-xs italic">No document data available.</div>`;
+            } else if (docData.startsWith('data:image/') || docData.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                bodyEl.innerHTML = `<img src="${docData}" alt="${docName}" class="max-h-[60vh] max-w-full object-contain rounded-xl shadow-md">`;
+            } else if (docData.startsWith('data:application/pdf') || docData.match(/\.pdf($|\?)/i)) {
+                bodyEl.innerHTML = `<iframe src="${docData}" class="w-full h-[60vh] rounded-xl border border-slate-300"></iframe>`;
+            } else {
+                bodyEl.innerHTML = `
+                    <div class="text-center p-8 bg-white rounded-2xl border border-slate-200">
+                        <i data-lucide="file-check" class="w-12 h-12 mx-auto text-blue-600 mb-3"></i>
+                        <h4 class="font-bold text-slate-800 text-sm mb-1">${docName}</h4>
+                        <p class="text-xs text-slate-500 mb-4">Click download to view this file locally.</p>
+                        <a href="${docData}" download="${docName}" target="_blank" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold shadow-sm">Download File</a>
+                    </div>
+                `;
+            }
+
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        };
+
+        window.closeDocPreviewModal = function () {
+            document.getElementById('doc-preview-modal').classList.add('hidden');
+        };
+
+        window.runLiveAcraNameCheck = async function (encodedName, encodedSuffix, index) {
+            const name = decodeURIComponent(encodedName || '');
+            const suffix = decodeURIComponent(encodedSuffix || 'Pte. Ltd.');
+            const badgeEl = document.getElementById(`acra-badge-${index}`);
+            const alertEl = document.getElementById(`acra-detail-${index}`);
+            if (!badgeEl) return;
+
+            badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse';
+            badgeEl.innerText = 'Checking ACRA Warehouse...';
+            if (alertEl) alertEl.classList.add('hidden');
+
+            try {
+                const res = await fetch('/api/name-check', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name, suffix: suffix })
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.status === 'available' || data.available) {
+                        badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                        badgeEl.innerText = '🟢 Available in ACRA';
+                        if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-emerald-700 bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-200 mt-2 block';
+                            alertEl.innerHTML = `✓ <strong>Cleared:</strong> No identical or confusingly similar registered entities found in Singapore ACRA registry.`;
+                            alertEl.classList.remove('hidden');
+                        }
+                    } else if (data.status === 'similar') {
+                        badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300';
+                        const simName = data.similarEntity || 'Existing Entity';
+                        badgeEl.innerText = `🟡 Similar: ${simName}`;
+                        badgeEl.title = data.message || '';
+                        if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block space-y-1';
+                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mt-2 block space-y-1.5';
+                            alertEl.innerHTML = `
+                                <div class="font-bold flex items-center gap-1.5 text-amber-900">
+                                    <span>⚠️</span> <span>ACRA Similarity Detected:</span>
+                                </div>
+                                <div>${data.message || `Similar entity '${simName}' found.`}</div>
+                                <div class="text-[10px] text-amber-700 font-mono">Conflicting UEN: ${data.similarUen || 'N/A'} • Rule: ACRA Section 27(1)(a)</div>
+                                <div class="text-xs text-amber-950 bg-amber-100/70 p-2.5 rounded-lg border border-amber-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
+                                    <span>Matched Entity: <strong class="text-amber-900">${escapeHtml(simName)}</strong></span>
+                                    ${data.similarityReason ? `<span class="text-[10px] px-2 py-0.5 rounded bg-white text-amber-800 border border-amber-300 font-bold">${escapeHtml(data.similarityReason)}</span>` : ''}
+                                </div>
+                                <div class="text-[11px] text-amber-800">${escapeHtml(data.message || 'A similar company name is already registered in Singapore registry. ACRA approval may require referral or consent.')}</div>
+                                <div class="text-[10px] text-amber-700 font-mono pt-1.5 border-t border-amber-200/60 flex flex-wrap items-center gap-3">
+                                    <span>Conflicting UEN: <strong class="font-bold text-amber-900">${escapeHtml(data.similarUen || 'On file')}</strong></span>
+                                    ${data.similarStatus ? `<span>Status: <strong class="text-amber-900">${escapeHtml(data.similarStatus)}</strong></span>` : ''}
+                                    <span>Rule: ACRA Section 27(1)(a)</span>
+                                </div>
+                            `;
+                            alertEl.classList.remove('hidden');
+                        }
+                    } else if (data.status === 'restricted') {
+                        badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200';
+                        badgeEl.innerText = '⚠️ Restricted Word';
+                        badgeEl.title = data.message || '';
+                        if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 mt-2 block';
+                            alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${data.message}`;
+                            alertEl.innerHTML = `⚠️ <strong>Ministerial Approval Required:</strong> ${escapeHtml(data.message)}`;
+                            alertEl.classList.remove('hidden');
+                        }
+                    } else {
+                        badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200';
+                        const conflictName = data.matchedEntityName || (data.conflicts && data.conflicts[0] ? data.conflicts[0].entityName : '');
+                        badgeEl.innerText = conflictName ? `🔴 Taken (${conflictName})` : '🔴 Taken / In Use';
+                        badgeEl.title = data.message || '';
+                        if (alertEl) {
+                            alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-2.5 rounded-xl border border-red-200 mt-2 block space-y-1';
+                            alertEl.className = 'text-[11px] font-medium text-red-800 bg-red-50 p-3 rounded-xl border border-red-200 mt-2 block space-y-1.5';
+                            alertEl.innerHTML = `
+                                <div class="font-bold flex items-center gap-1.5 text-red-900">
+                                    <span>🔴</span> <span>Identical / Base Name Conflict:</span>
+                                </div>
+                                <div>${data.message || `An entity with this name is already registered.`}</div>
+                                <div class="text-[10px] text-red-700 font-mono">UEN: ${data.matchedUen || 'N/A'} • Status: ${data.matchedStatus || 'Registered'}</div>
+                                <div class="text-xs text-red-950 bg-red-100/70 p-2.5 rounded-lg border border-red-200/80 font-semibold flex flex-wrap items-center justify-between gap-1">
+                                    <span>Matched Entity: <strong class="text-red-900">${escapeHtml(conflictName || 'Existing Registered Entity')}</strong></span>
+                                </div>
+                                <div class="text-[11px] text-red-800">${escapeHtml(data.message || 'An entity with this name is already registered in Singapore.')}</div>
+                                <div class="text-[10px] text-red-700 font-mono pt-1.5 border-t border-red-200/60 flex flex-wrap items-center gap-3">
+                                    <span>Conflicting UEN: <strong class="font-bold text-red-900">${escapeHtml(data.matchedUen || 'On file')}</strong></span>
+                                    <span>Status: <strong class="text-red-900">${escapeHtml(data.matchedStatus || 'Registered')}</strong></span>
+                                    <span>Rule: ACRA Section 27(1)(a)</span>
+                                </div>
+                            `;
+                            alertEl.classList.remove('hidden');
+                        }
+                    }
+                } else {
+                    badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200';
+                    badgeEl.innerText = 'Check Failed';
+                }
+            } catch (err) {
+                badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200';
+                badgeEl.innerText = 'Check Error';
+            }
+        };
+
+        function renderReviewModalContent(app) {
+            const d = app.data || {};
+            const contact = d.contact || {};
+
+            // 1. Company Names
+            let names = [];
+            if (Array.isArray(d.names) && d.names.length > 0) {
+                names = [...d.names];
+            } else {
+                if (d.companyName && typeof d.companyName === "string" && d.companyName.trim()) {
+                    names.push(d.companyName.trim());
+                } else if (d.proposedCompanyName && typeof d.proposedCompanyName === "string" && d.proposedCompanyName.trim()) {
+                    names.push(d.proposedCompanyName.trim());
+                }
+                if (d.alternativeCompanyName1 && typeof d.alternativeCompanyName1 === "string" && d.alternativeCompanyName1.trim()) {
+                    names.push(d.alternativeCompanyName1.trim());
+                }
+                if (d.alternativeCompanyName2 && typeof d.alternativeCompanyName2 === "string" && d.alternativeCompanyName2.trim()) {
+                    names.push(d.alternativeCompanyName2.trim());
+                }
+            }
+            if (names.length === 0) {
+                names.push("Proposed Singapore Company");
+            }
+
+            const checks = d.nameChecks || {};
+            const suffix = d.companySuffix || (d.entityType === "private_limited" ? "Pte. Ltd." : "Pte. Ltd.");
+            const jurisdiction = d.jurisdiction || "Singapore";
+
+            let entityTypeLabel = "Private Limited Company";
+            if (d.entityType === "sole_proprietorship") entityTypeLabel = "Sole Proprietorship";
+            else if (d.entityType === "llp") entityTypeLabel = "Limited Liability Partnership (LLP)";
+            else if (d.entityType) entityTypeLabel = d.entityType.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
+
+            // 2. SSIC & Business Scope
+            const acts = (typeof d.activities === "object" && d.activities !== null) ? d.activities : {};
+            const actsPrimary = Array.isArray(acts) ? acts[0] : (acts.primary || d["activities.primary"] || null);
+            const actsSecondary = Array.isArray(acts) ? acts[1] : (acts.secondary || d["activities.secondary"] || null);
+
+            const priSsic = (typeof actsPrimary === "object" && actsPrimary !== null ? actsPrimary : null)
+                || (typeof d.primarySsic === "object" && d.primarySsic !== null ? d.primarySsic : null)
+                || (typeof d.primaryActivity === "object" && d.primaryActivity !== null ? d.primaryActivity : null)
+                || {};
+            const secSsic = (typeof actsSecondary === "object" && actsSecondary !== null ? actsSecondary : null)
+                || (typeof d.secondarySsic === "object" && d.secondarySsic !== null ? d.secondarySsic : null)
+                || (typeof d.secondaryActivity === "object" && d.secondaryActivity !== null ? d.secondaryActivity : null)
+                || {};
+
+            const priString = (typeof actsPrimary === "string" ? actsPrimary : "")
+                || (typeof d.primaryActivity === "string" ? d.primaryActivity : "")
+                || (typeof d.primarySsic === "string" ? d.primarySsic : "")
+                || (typeof d.activity === "string" ? d.activity : "");
+            const secString = (typeof actsSecondary === "string" ? actsSecondary : "")
+                || (typeof d.secondaryActivity === "string" ? d.secondaryActivity : "")
+                || (typeof d.secondarySsic === "string" ? d.secondarySsic : "");
+
+            const primaryCode = d.primaryActivityCode
+                || priSsic.code
+                || priSsic.ssic
+                || (priString.match(/^\d{5}/) ? priString.match(/^\d{5}/)[0] : "")
+                || "";
+
+            let primaryTitle = priSsic.name
+                || priSsic.title
+                || priSsic.description
+                || (priString ? priString.replace(/^\d{5}\s*[-–:]*\s*/, "") : "")
+                || "";
+            if (primaryCode && primaryTitle.startsWith(primaryCode)) {
+                primaryTitle = primaryTitle.substring(primaryCode.length).replace(/^[\s\-–:]+/, "").trim();
+            }
+            if (!primaryTitle && primaryCode) {
+                primaryTitle = priString || primaryCode;
+            }
+            if (!primaryTitle && !primaryCode) {
+                primaryTitle = "Not specified";
+            }
+
+            const primaryCustom = d.primaryActivityDescription
+                || d.customPrimaryActivity
+                || priSsic.customDescription
+                || (priSsic.description && priSsic.description !== priSsic.name && priSsic.description !== primaryTitle ? priSsic.description : "");
+
+            const secondaryCode = d.secondaryActivityCode
+                || secSsic.code
+                || secSsic.ssic
+                || (secString.match(/^\d{5}/) ? secString.match(/^\d{5}/)[0] : "")
+                || "";
+
+            let secondaryTitle = secSsic.name
+                || secSsic.title
+                || secSsic.description
+                || (secString ? secString.replace(/^\d{5}\s*[-–:]*\s*/, "") : "")
+                || "";
+            if (secondaryCode && secondaryTitle.startsWith(secondaryCode)) {
+                secondaryTitle = secondaryTitle.substring(secondaryCode.length).replace(/^[\s\-–:]+/, "").trim();
+            }
+            if (!secondaryTitle && secondaryCode) {
+                secondaryTitle = secString || secondaryCode;
+            }
+
+            const secondaryCustom = d.secondaryActivityDescription
+                || d.customSecondaryActivity
+                || secSsic.customDescription
+                || (secSsic.description && secSsic.description !== secSsic.name && secSsic.description !== secondaryTitle ? secSsic.description : "");
+
+            // 3. Governance: Shareholders & Directors Counts
+            const individualShareholders = d.individualShareholders !== undefined ? parseInt(d.individualShareholders, 10) : (Array.isArray(d.shareholders) ? d.shareholders.filter(s => s.type !== "corporate").length : 1);
+            const corporateShareholders = d.corporateShareholders !== undefined ? parseInt(d.corporateShareholders, 10) : (Array.isArray(d.shareholders) ? d.shareholders.filter(s => s.type === "corporate").length : 0);
+            const totalShareholders = individualShareholders + corporateShareholders;
+
+            const localDirectors = d.localDirectors !== undefined ? parseInt(d.localDirectors, 10) : (Array.isArray(d.directors) ? d.directors.filter(dir => !dir.isForeign).length : 1);
+            const foreignDirectors = d.foreignDirectors !== undefined ? parseInt(d.foreignDirectors, 10) : (Array.isArray(d.directors) ? d.directors.filter(dir => dir.isForeign).length : 0);
+            const totalDirectors = localDirectors + foreignDirectors;
+            const needNomineeDirector = d.needNomineeDirector === true || d.needNomineeDirector === "true";
+
+            // 4. Registered Office Address
+            const hasOwnAddress = (d.hasRegisteredAddress === true || d.hasRegisteredAddress === "true") && !!(d.addressStreet && d.addressStreet.trim());
+            let registeredAddressLine = "100 Cecil Street, #10-01 The Globe, Singapore 069541";
+            let registeredAddressSubtext = "Globalisor CBD Statutory Registered Office Service (includes registered address filing, digital mail handling & ACRA statutory notices)";
+            if (hasOwnAddress) {
+                const street = (d.addressStreet || "").trim();
+                const unit = (d.addressUnit || "").trim();
+                const postal = (d.addressPostalCode || "").trim();
+                registeredAddressLine = `${street}${unit ? ", #" + unit : ""}${postal ? ", Singapore " + postal : ", Singapore"}`;
+                registeredAddressSubtext = "Client\x27s own registered premise in Singapore";
+            }
+
+            // 5. Applicant & Contact Particulars
+            const contactTitle = contact.title || "";
+            const rawFirstName = contact.firstName || app.clientFirstName || "";
+            const rawLastName = contact.lastName || app.clientLastName || "";
+            const rawFullName = `${contactTitle ? contactTitle + " " : ""}${rawFirstName} ${rawLastName}`.trim() || app.client || "Applicant";
+            const contactFullName = sanitizeApplicantText(rawFullName, "Applicant");
+            const contactEmail = sanitizeApplicantText(contact.email || app.clientEmail || "", "N/A");
+            const rawPhone = contact.phone ? `${contact.countryCode || ""} ${contact.phone}`.trim() : (app.clientPhone || "");
+            const contactPhone = sanitizeApplicantText(rawPhone, "N/A");
+
+            // 6. Application Meta
+            const appRef = app.applicationReferenceNo || app.applicationId || app.id || "N/A";
+            const submissionDate = app.createdAt ? new Date(app.createdAt).toLocaleString("en-SG", { dateStyle: "medium", timeStyle: "short" }) : (app.date || "Recently submitted");
+            const status = (app.status || "under review").toLowerCase();
+
+            // Update Modal Header DOM elements
+            const companyTitle = sanitizeApplicantText(`${names[0]} ${suffix}`.trim(), "Proposed Singapore Company Pte. Ltd.");
+            const titleEl = document.getElementById("modal-company-title");
+            if (titleEl) titleEl.innerText = companyTitle;
+
+            const subEl = document.getElementById("modal-applicant-subtitle");
+            if (subEl) subEl.innerText = `Applicant: ${contactFullName} • ${contactEmail} • ${contactPhone}`;
+
+            const badge = document.getElementById("modal-status-badge");
+            if (badge) {
+                if (status.includes("approved") || status.includes("completed")) {
+                    badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-400/20 text-emerald-300 border border-emerald-400/30";
+                    badge.innerText = "Approved";
+                } else if (status.includes("rejected")) {
+                    badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-400/20 text-red-300 border border-red-400/30";
+                    badge.innerText = "Needs Revision";
+                } else {
+                    badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30";
+                    badge.innerText = "Under Review";
+                }
+            }
+
+            const refBadge = document.getElementById("modal-app-ref-badge");
+            if (refBadge) {
+                refBadge.innerText = appRef;
+            }
+
+            const amlBadge = document.getElementById("modal-aml-header-badge");
+            if (amlBadge) {
+                amlBadge.classList.add("hidden");
+            }
+
+            // Extract initial officers for AML screening card preview
+            const extractedParties = [];
+            extractedParties.push({
+                name: contactFullName,
+                role: "Primary Applicant / Contact",
+                idNumber: contact.idNumber || contact.nric || contact.passportNumber || "On file"
+            });
+            if (Array.isArray(d.directors) && d.directors.length > 0) {
+                d.directors.forEach((dir, idx) => {
+                    const dirName = sanitizeApplicantText(dir.name || `${dir.firstName || ''} ${dir.lastName || ''}`.trim() || `Director #${idx + 1}`);
+                    if (!extractedParties.some(p => p.name.toLowerCase() === dirName.toLowerCase())) {
+                        extractedParties.push({
+                            name: dirName,
+                            role: dir.isForeign ? "Foreign Director" : "Resident Director",
+                            idNumber: dir.idNumber || dir.passport || dir.nric || "On file"
+                        });
+                    }
+                });
+            } else {
+                if (localDirectors > 0) {
+                    extractedParties.push({ name: `${contactFullName} (Resident)`, role: "Local Director", idNumber: "On file" });
+                }
+                if (foreignDirectors > 0) {
+                    extractedParties.push({ name: "Foreign Director Appointee", role: "Foreign Director", idNumber: "Passport on file" });
+                }
+            }
+
+            if (Array.isArray(d.shareholders) && d.shareholders.length > 0) {
+                d.shareholders.forEach((sh, idx) => {
+                    const shName = sanitizeApplicantText(sh.name || `${sh.firstName || ''} ${sh.lastName || ''}`.trim() || `Shareholder #${idx + 1}`);
+                    if (!extractedParties.some(p => p.name.toLowerCase() === shName.toLowerCase())) {
+                        extractedParties.push({
+                            name: shName,
+                            role: sh.type === "corporate" ? "Corporate Shareholder" : "Individual Shareholder",
+                            idNumber: sh.registrationNumber || sh.idNumber || "On file"
+                        });
+                    }
+                });
+            }
+
+            // --- Section 1: Names HTML ---
+            let namesHtml = names.map((name, i) => {
+                if (!name) return "";
+                const c = checks[`names[${i}]`] || checks[name] || {};
+                const s = c.status || "pending";
+                let tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">⚪ Pending ACRA Check</span>`;
+                if (s === "available") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
+                else if (s === "taken") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">🔴 Taken / In Use</span>`;
+                else if (s === "similar") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">🟡 Similar Name Exists</span>`;
+
+                return `
+                    <div class="p-3.5 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${i === 0 ? "bg-blue-100 text-blue-700" : "bg-slate-200 text-slate-600"}">
+                                        ${i === 0 ? "Primary Preferred Choice" : `Alternative Choice #${i}`}
+                                    </span>
+                                </div>
+                                <div class="text-base font-bold text-slate-900 mt-1">
+                                    ${escapeHtml(name)} <span class="text-sm font-semibold text-slate-500">${escapeHtml(suffix)}</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                ${tag}
+                                <button type="button" onclick="window.runLiveAcraNameCheck('${encodeURIComponent(name).replace(/'/g, "%27")}', '${encodeURIComponent(suffix).replace(/'/g, "%27")}', ${i})" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
+                                    ${getModalSvg("search", "w-3.5 h-3.5")} Verify ACRA
+                                </button>
+                            </div>
+                        </div>
+                        <div id="acra-detail-${i}" class="hidden mt-2.5"></div>
+                    </div>
+                `;
+            }).filter(Boolean).join("");
+
+            // Assemble clean, tabbed Content HTML
+            const contentHtml = `
+                <div class="space-y-5">
+                    <!-- Tab Navigation Bar -->
+                    <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200/90 shadow-xs">
+                        <button type="button" onclick="switchAppDetailTab('names')" id="tab-btn-names" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer bg-blue-600 text-white shadow-sm">Company Name &amp; ACRA</button>
+                        <button type="button" onclick="switchAppDetailTab('activities')" id="tab-btn-activities" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Business Activities (SSIC)</button>
+                        <button type="button" onclick="switchAppDetailTab('governance')" id="tab-btn-governance" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Governance &amp; Office</button>
+                        <button type="button" onclick="switchAppDetailTab('applicant')" id="tab-btn-applicant" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Applicant Contact</button>
+                        <button type="button" onclick="switchAppDetailTab('payment')" id="tab-btn-payment" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Payment Gate</button>
+                        <button type="button" onclick="switchAppDetailTab('drafts')" id="tab-btn-drafts" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Draft Documents</button>
+                    </div>
+
+                    <!-- 1. Company Name & ACRA Verification Card -->
+                    <div id="tab-panel-names" class="app-detail-tab-panel bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3.5">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                                    ${getModalSvg("building-2", "w-4 h-4 text-blue-600")}
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-slate-900">Proposed Company Name & ACRA Availability</h4>
+                                    <p class="text-[11px] text-slate-400">Jurisdiction: ${jurisdiction} • Structure: ${entityTypeLabel}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="retriggerClientEmail('${app.id || app.rawId}', this)" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition-all cursor-pointer">
+                                    Retrigger Email to Client
+                                </button>
+                                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">
+                                    ${names.length} Option${names.length > 1 ? "s" : ""}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="space-y-2.5">
+                            ${namesHtml || "<p class=\"text-xs text-slate-400 italic\">No names submitted</p>"}
+                        </div>
+                    </div>
+
+                    <!-- 2. Business Activities (SSIC 2025) Card -->
+                    <div id="tab-panel-activities" class="app-detail-tab-panel hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
+                        <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                            <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                                ${getModalSvg("briefcase", "w-4 h-4 text-indigo-600")}
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Business Activities (SSIC 2025)</h4>
+                                <p class="text-[11px] text-slate-400">Singapore Standard Industrial Classification</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- Primary SSIC -->
+                            <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Primary Activity</span>
+                                    ${primaryCode ? `<span class="px-2 py-0.5 rounded font-mono font-bold text-xs bg-blue-50 text-blue-700 border border-blue-200">SSIC ${primaryCode}</span>` : ""}
+                                </div>
+                                <div class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(primaryTitle)}</div>
+                                ${primaryCustom ? `
+                                    <div class="pt-2 border-t border-slate-200/60">
+                                        <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">Custom Activity Scope</span>
+                                        <p class="text-xs text-slate-600 italic bg-white p-2.5 rounded-lg border border-slate-200/80">"${escapeHtml(primaryCustom)}"</p>
+                                    </div>
+                                ` : ""}
+                            </div>
+
+                            <!-- Secondary SSIC -->
+                            <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Secondary Activity</span>
+                                    ${secondaryCode ? `<span class="px-2 py-0.5 rounded font-mono font-bold text-xs bg-slate-100 text-slate-700 border border-slate-200">SSIC ${secondaryCode}</span>` : ""}
+                                </div>
+                                <div class="text-sm font-bold ${secondaryCode || (secondaryTitle && secondaryTitle !== "None") ? "text-slate-900" : "text-slate-400 italic"} leading-snug">
+                                    ${escapeHtml(secondaryTitle || "None specified")}
+                                </div>
+                                ${secondaryCustom ? `
+                                    <div class="pt-2 border-t border-slate-200/60">
+                                        <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">Custom Activity Scope</span>
+                                        <p class="text-xs text-slate-600 italic bg-white p-2.5 rounded-lg border border-slate-200/80">"${escapeHtml(secondaryCustom)}"</p>
+                                    </div>
+                                ` : ""}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Structure & Governance Card -->
+                    <div id="tab-panel-governance" class="app-detail-tab-panel hidden space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
+                        <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                            <div class="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                                ${getModalSvg("users", "w-4 h-4 text-purple-600")}
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Governance & Board Structure</h4>
+                                <p class="text-[11px] text-slate-400">Shareholders, Directors & Nominee Director Requirement</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                            <!-- Shareholders Box -->
+                            <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col justify-between">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Shareholders</span>
+                                    ${getModalSvg("pie-chart", "w-4 h-4 text-purple-600")}
+                                </div>
+                                <div>
+                                    <div class="text-xl font-extrabold text-slate-900">${totalShareholders} <span class="text-xs font-normal text-slate-500">Member${totalShareholders !== 1 ? "s" : ""}</span></div>
+                                    <div class="text-[11px] text-slate-600 mt-1 font-medium space-y-0.5">
+                                        <div>• <strong>${individualShareholders}</strong> Individual Member${individualShareholders !== 1 ? "s" : ""}</div>
+                                        <div>• <strong>${corporateShareholders}</strong> Corporate Member${corporateShareholders !== 1 ? "s" : ""}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Directors Box -->
+                            <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col justify-between">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Directors</span>
+                                    ${getModalSvg("user-check", "w-4 h-4 text-blue-600")}
+                                </div>
+                                <div>
+                                    <div class="text-xl font-extrabold text-slate-900">${totalDirectors} <span class="text-xs font-normal text-slate-500">Director${totalDirectors !== 1 ? "s" : ""}</span></div>
+                                    <div class="text-[11px] text-slate-600 mt-1 font-medium space-y-0.5">
+                                        <div>• <strong>${localDirectors}</strong> Local Resident${localDirectors !== 1 ? "s" : ""}</div>
+                                        <div>• <strong>${foreignDirectors}</strong> Foreign Resident${foreignDirectors !== 1 ? "s" : ""}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Nominee Service Box -->
+                            <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200/80 flex flex-col justify-between">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Nominee Director</span>
+                                    ${getModalSvg("shield", `w-4 h-4 ${needNomineeDirector ? "text-amber-600" : "text-emerald-600"}`)}
+                                </div>
+                                <div>
+                                    <div class="text-sm font-bold ${needNomineeDirector ? "text-amber-800" : "text-emerald-700"}">
+                                        ${needNomineeDirector ? "Service Requested" : "Self-Provided"}
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 mt-1 font-medium leading-tight">
+                                        ${needNomineeDirector ? "Globalisor Resident Nominee Director needed" : "Meets SG Companies Act local director requirement"}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Registered Office Address Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                                    ${getModalSvg("map-pin", "w-4 h-4 text-emerald-600")}
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-slate-900">Registered Office Address</h4>
+                                    <p class="text-[11px] text-slate-400">Singapore Statutory Registered Office Premise</p>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${hasOwnAddress ? "bg-slate-100 text-slate-700 border border-slate-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}">
+                                ${hasOwnAddress ? "Own Office Address" : "Globalisor CBD Address Package"}
+                            </span>
+                        </div>
+                        <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 flex items-center justify-between gap-4">
+                            <div class="space-y-0.5">
+                                <div class="text-sm font-bold text-slate-900">${escapeHtml(registeredAddressLine)}</div>
+                                <p class="text-xs text-slate-500">${escapeHtml(registeredAddressSubtext)}</p>
+                            </div>
+                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shrink-0 shadow-2xs">
+                                ${getModalSvg("navigation", "w-4 h-4 text-emerald-600")}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Primary Applicant Particulars & Meta Card -->
+                    </div>
+                    <div id="tab-panel-applicant" class="app-detail-tab-panel hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
+                        <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                            <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
+                                ${getModalSvg("user", "w-4 h-4 text-slate-700")}
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Applicant Contact & Application Records</h4>
+                                <p class="text-[11px] text-slate-400">Primary Contact Person & System Filing Details</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                            <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-0.5">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Applicant Name</span>
+                                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(contactFullName)}</div>
+                                <div class="text-[10px] text-slate-400">Authorised Contact</div>
+                            </div>
+                            <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-0.5">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Email Address</span>
+                                <div class="text-xs font-bold text-slate-900 truncate" title="${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</div>
+                                <div class="text-[10px] text-slate-400">Portal Login Account</div>
+                            </div>
+                            <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-0.5">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone Number</span>
+                                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(contactPhone)}</div>
+                                <div class="text-[10px] text-slate-400">Direct Contact</div>
+                            </div>
+                            <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-0.5">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Filing Reference</span>
+                                <div class="text-xs font-bold text-slate-900 truncate font-mono">${escapeHtml(appRef)}</div>
+                                <div class="text-[10px] text-slate-400">${submissionDate}</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="tab-panel-payment" class="app-detail-tab-panel hidden">
+                        <div id="admin-app-payment-gate"></div>
+                    </div>
+                    <div id="tab-panel-drafts" class="app-detail-tab-panel hidden">
+                        <div id="admin-app-draft-documents"></div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById("modal-content-area").innerHTML = contentHtml;
+            const authObj = JSON.parse(localStorage.getItem('admin_auth') || localStorage.getItem('staff_auth') || '{}');
+            const appId = app.id || app.rawId;
+            const getHeaders = () => {
+                const tok = authObj.token || '';
+                return tok ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok } : { 'Content-Type': 'application/json' };
+            };
+            if (typeof window.renderOnboardingPaymentGate === 'function') {
+                window.renderOnboardingPaymentGate(document.getElementById('admin-app-payment-gate'), app, {
+                    apiBase: `/api/admin/applications/${appId}`,
+                    getHeaders,
+                    decidedBy: authObj.name || authObj.email || 'Admin',
+                    onUpdated: async () => {
+                        if (typeof fetchApplications === 'function') await fetchApplications();
+                        openReviewModal(appId);
+                    }
+                });
+            }
+            if (typeof window.renderDocumentDraftingTab === 'function') {
+                window.renderDocumentDraftingTab(document.getElementById('admin-app-draft-documents'), appId, {
+                    getHeaders,
+                    createdBy: authObj.name || authObj.email || 'Admin'
+                });
+            }
+            if (window._activeAppDetailTab) {
+                switchAppDetailTab(window._activeAppDetailTab);
+            }
+            if (window.lucide) {
+                try { lucide.createIcons(); } catch (e) { }
+            }
+        }
+
+        window.switchAppDetailTab = function (tabKey) {
+            window._activeAppDetailTab = tabKey;
+            document.querySelectorAll('.app-detail-tab-panel').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.app-detail-tab-btn').forEach(b => {
+                b.className = 'app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100';
+            });
+            const panel = document.getElementById(`tab-panel-${tabKey}`);
+            const btn = document.getElementById(`tab-btn-${tabKey}`);
+            if (panel) panel.classList.remove('hidden');
+            if (btn) btn.className = 'app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer bg-blue-600 text-white shadow-sm';
+        };
+
+        window.retriggerClientEmail = async function (appId, btn) {
+            if (!appId) return;
+            if (!confirm('Resend signature reminder email to the client for pending documents?')) return;
+            const origText = btn ? btn.innerText : 'Retrigger Email to Client';
+            if (btn) { btn.disabled = true; btn.innerText = 'Sending Email...'; }
+            try {
+                const authObj = JSON.parse(localStorage.getItem('admin_auth') || '{}');
+                const headers = authObj.token
+                    ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authObj.token }
+                    : { 'Content-Type': 'application/json' };
+                const res = await fetch(`/api/admin/applications/${appId}/draft-documents/retrigger-email`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({})
+                });
+                const out = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    alert(`Email retriggered to ${out.recipientEmail || 'client'} for ${out.documentCount || 0} pending document(s)!`);
+                } else {
+                    alert(out.error || 'Failed to retrigger email.');
+                }
+            } catch (e) {
+                alert('Failed to retrigger email.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = origText; }
+            }
+        };
+
+        window.openAppPaymentGate = function () {
+            switchAppDetailTab('payment');
+        };
+
+        window.openAppDocumentDrafting = function () {
+            switchAppDetailTab('drafts');
+        };
+
+        // --- APPROVE FLOW ---
+        window.openApproveStaffSection = function () {
+            if (!currentReviewingApp) return;
+            document.getElementById('approve-dialog').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        };
+
+        window.closeApproveStaffSection = function () {
+            document.getElementById('approve-dialog').classList.add('hidden');
+        };
+
+        window.executeApplicationApproval = async function () {
+            if (!currentReviewingApp) return;
+            const staffSelect = document.getElementById('approve-staff-select');
+            const staffId = staffSelect.value;
+            const selectedOption = staffSelect.options[staffSelect.selectedIndex];
+            const staffName = selectedOption ? selectedOption.getAttribute('data-name') : '';
+
+            if (!staffId) {
+                alert("Please select a staff member to assign this incorporation task to.");
+                return;
+            }
+
+            const priority = document.querySelector('input[name="approve-priority"]:checked')?.value || 'HIGH';
+            const notes = document.getElementById('approve-admin-notes').value;
+            const btn = document.getElementById('btn-confirm-approve');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Approving...`;
+            if (window.lucide) lucide.createIcons();
+
+            try {
+                const res = await fetch(`/api/admin/applications/${currentReviewingApp.id}/approve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        staffId: staffId,
+                        staffName: staffName,
+                        priority: priority,
+                        notes: notes
+                    })
+                });
+
+                if (!res.ok) throw new Error("Approval failed");
+
+                showToast(`Application approved! Client activated and task assigned to ${staffName}.`, 'success');
+                closeApproveStaffSection();
+                closeReviewModal();
+                fetchApplications();
+            } catch (e) {
+                console.error(e);
+                showToast("Failed to approve application. Please try again.", "error");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> Confirm Approval`;
+            }
+        };
+
+        // --- REJECT FLOW ---
+        window.openRejectReasonSection = function () {
+            if (!currentReviewingApp) return;
+            document.getElementById('reject-dialog').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        };
+
+        window.closeRejectReasonSection = function () {
+            document.getElementById('reject-dialog').classList.add('hidden');
+        };
+
+        window.executeApplicationRejection = async function () {
+            if (!currentReviewingApp) return;
+            const reason = document.getElementById('reject-reason-text').value.trim();
+            if (!reason) {
+                alert("Please enter the reason for returning/rejecting this application.");
+                return;
+            }
+
+            const btn = document.getElementById('btn-confirm-reject');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Submitting...`;
+            if (window.lucide) lucide.createIcons();
+
+            try {
+                const res = await fetch(`/api/admin/applications/${currentReviewingApp.id}/reject`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason: reason })
+                });
+
+                if (!res.ok) throw new Error("Rejection failed");
+
+                showToast("Application returned for revision. Notification sent to client.", "info");
+                closeRejectReasonSection();
+                closeReviewModal();
+                fetchApplications();
+            } catch (e) {
+                console.error(e);
+                showToast("Failed to reject application.", "error");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Send Revision Request`;
+            }
+        };
+
+        window.toggleSubmenu = function (id) {
+            const submenu = document.getElementById(id);
+            const btn = document.getElementById('btn-services');
+            if (submenu) {
+                const isOpen = !submenu.classList.contains('hidden');
+                if (isOpen) {
+                    submenu.classList.add('hidden');
+                    btn.classList.remove('submenu-open');
+                } else {
+                    submenu.classList.remove('hidden');
+                    btn.classList.add('submenu-open');
+                }
+            }
+        };
+
+        // --- REAL-TIME APPLICATION AML & SANCTIONS VALIDATION ---
+        window.runApplicationAmlScreen = async function () {
+            if (!currentReviewingApp) return;
+
+            const btn = document.getElementById('btn-run-app-aml');
+            const indicator = document.getElementById('app-aml-status-indicator');
+            const directive = document.getElementById('app-aml-directive');
+            const latencyEl = document.getElementById('app-aml-latency');
+            const partiesGrid = document.getElementById('app-aml-parties-grid');
+            const summaryBanner = document.getElementById('app-aml-summary-banner');
+            const headerPill = document.getElementById('modal-aml-header-badge');
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `${getModalSvg('loader-2', 'w-3.5 h-3.5')}<span>Scanning 820k DB...</span>`;
+            }
+            if (indicator) {
+                indicator.innerHTML = `${getModalSvg('loader-2', 'w-4 h-4 text-blue-600')}<span class="text-xs font-bold text-slate-700">Screening all application officers in MongoDB Atlas...</span>`;
+            }
+            if (window.lucide) {
+                try { lucide.createIcons(); } catch (e) { }
+            }
+
+            const t0 = performance.now();
+            try {
+                const token = localStorage.getItem('token');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+
+                // Pre-sanitize payload copy before sending to AML screening endpoint
+                const sanitizedPayload = JSON.parse(JSON.stringify(currentReviewingApp));
+                if (sanitizedPayload.data) {
+                    const c = sanitizedPayload.data.contact;
+                    if (c) {
+                        if (c.firstName) c.firstName = sanitizeApplicantText(c.firstName);
+                        if (c.lastName) c.lastName = sanitizeApplicantText(c.lastName);
+                    }
+                    if (Array.isArray(sanitizedPayload.data.directors)) {
+                        sanitizedPayload.data.directors.forEach(d => {
+                            if (d.name) d.name = sanitizeApplicantText(d.name);
+                        });
+                    }
+                    if (Array.isArray(sanitizedPayload.data.shareholders)) {
+                        sanitizedPayload.data.shareholders.forEach(s => {
+                            if (s.name) s.name = sanitizeApplicantText(s.name);
+                        });
+                    }
+                }
+                if (sanitizedPayload.clientFirstName) sanitizedPayload.clientFirstName = sanitizeApplicantText(sanitizedPayload.clientFirstName);
+                if (sanitizedPayload.clientLastName) sanitizedPayload.clientLastName = sanitizeApplicantText(sanitizedPayload.clientLastName);
+                if (sanitizedPayload.client) sanitizedPayload.client = sanitizeApplicantText(sanitizedPayload.client);
+
+                const res = await fetch('/api/admin/aml/screen-application', {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify(sanitizedPayload)
+                });
+
+                if (!res.ok) throw new Error('Screening endpoint returned ' + res.status);
+                const data = await res.json();
+                const latency = Math.round(performance.now() - t0);
+                if (latencyEl) latencyEl.innerText = `${latency} ms latency`;
+
+                const isClean = data.overallAmlStatus === 'clean';
+                const isPep = Boolean(data.isPep);
+                const isSanction = Boolean(data.isSanction);
+                const risk = data.overallRiskLevel || 'Low';
+
+                // Update Header Pill
+                if (headerPill) {
+                    if (isSanction) {
+                        headerPill.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-500 text-white border border-red-600';
+                        headerPill.innerText = 'AML: SANCTION BLOCKED';
+                    } else if (isPep) {
+                        headerPill.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-white border border-amber-600';
+                        headerPill.innerText = 'AML: PEP (EDD REQUIRED)';
+                    } else {
+                        headerPill.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500 text-white border border-emerald-600';
+                        headerPill.innerText = 'AML: PASSED CLEAN';
+                    }
+                }
+
+                // Update Summary Banner
+                if (summaryBanner) {
+                    summaryBanner.className = `p-4 rounded-xl border ${isSanction ? 'border-red-200 bg-red-50/70' : (isPep ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/70')} space-y-2`;
+                }
+                if (indicator) {
+                    indicator.innerHTML = isSanction
+                        ? `<span class="px-2.5 py-0.5 bg-red-600 text-white rounded-lg text-xs font-black uppercase flex items-center gap-1.5">${getModalSvg('shield-alert', 'w-3.5 h-3.5')} SANCTION HIT</span><span class="text-xs font-bold text-red-950">${escapeHtml(data.summary)}</span>`
+                        : (isPep
+                            ? `<span class="px-2.5 py-0.5 bg-amber-500 text-white rounded-lg text-xs font-black uppercase flex items-center gap-1.5">${getModalSvg('alert-triangle', 'w-3.5 h-3.5')} PEP FLAGGED</span><span class="text-xs font-bold text-amber-950">${escapeHtml(data.summary)}</span>`
+                            : `<span class="px-2.5 py-0.5 bg-emerald-600 text-white rounded-lg text-xs font-black uppercase flex items-center gap-1.5">${getModalSvg('shield-check', 'w-3.5 h-3.5')} 0 MATCHES</span><span class="text-xs font-bold text-emerald-950">${escapeHtml(data.summary)}</span>`);
+                }
+                if (directive) {
+                    directive.classList.remove('hidden');
+                    directive.innerHTML = `<strong class="text-slate-800">Singapore ACRA / MAS Compliance Directive:</strong> ${escapeHtml(data.regulatoryDirective || 'Application approved.')}`;
+                }
+
+                // Render Screened Parties Breakdown
+                const parties = data.parties || [];
+                if (partiesGrid) {
+                    if (parties.length === 0) {
+                        partiesGrid.innerHTML = `<p class="text-xs text-slate-400 italic">No party details extracted.</p>`;
+                    } else {
+                        partiesGrid.innerHTML = parties.map(p => {
+                            const sr = p.screeningResult || {};
+                            const pHit = sr.matchFound;
+                            const pPep = sr.pep;
+                            const pSanc = sr.sanction;
+                            const pRisk = sr.riskLevel || 'Low';
+                            const safePartyName = escapeHtml(sanitizeApplicantText(p.name, 'Officer'));
+                            const safeRole = escapeHtml(p.role || 'Officer');
+                            const safeId = escapeHtml(p.idNumber || 'On file');
+
+                            let badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                            let statusLabel = 'Clean';
+                            if (pSanc) {
+                                badgeColor = 'bg-red-50 text-red-700 border-red-200';
+                                statusLabel = 'Sanction Hit';
+                            } else if (pPep) {
+                                badgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
+                                statusLabel = `Foreign PEP (${sr.highestConfidence}%)`;
+                            }
+
+                            return `
+                                <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold text-slate-900">${safePartyName}</span>
+                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">${safeRole}</span>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${badgeColor}">${statusLabel}</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                                        <span>ID: <strong class="font-mono text-slate-700">${safeId}</strong></span>
+                                        <span>Risk: <strong class="${pRisk === 'Critical' ? 'text-red-600' : (pRisk === 'High' ? 'text-amber-700' : 'text-emerald-700')}">${pRisk}</strong></span>
+                                    </div>
+                                    ${pHit && sr.matches && sr.matches.length > 0 ? `
+                                        <div class="p-2 bg-slate-50 rounded-lg border border-slate-200/60 text-[10px] text-slate-600 mt-1 space-y-0.5">
+                                            <div><strong>Match:</strong> ${escapeHtml(sr.matches[0].primaryName)} (${escapeHtml(sr.matches[0].source)} • ${escapeHtml(sr.matches[0].recordId)})</div>
+                                            <div class="text-slate-400 truncate">${escapeHtml(sr.matches[0].remarks || '')}</div>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                // Also update individual Director & Shareholder badges in Section 3 & Section 4
+                parties.forEach(p => {
+                    const sr = p.screeningResult || {};
+                    const pHit = sr.matchFound;
+                    const pPep = sr.pep;
+                    const pSanc = sr.sanction;
+
+                    let badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 AML: Clean</span>`;
+                    if (pSanc) {
+                        badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">🔴 AML: Sanction Hit</span>`;
+                    } else if (pPep) {
+                        badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">🟠 AML: Foreign PEP (${sr.highestConfidence}%)</span>`;
+                    }
+
+                    const pName = (p.name || '').toLowerCase().trim();
+                    if (pName) {
+                        document.querySelectorAll(`[id^="dir-aml-badge-"]`).forEach(el => {
+                            const parent = el.closest('.space-y-3') || el.closest('.p-4');
+                            if (parent && parent.innerText.toLowerCase().includes(pName)) {
+                                el.outerHTML = badgeHtml;
+                            }
+                        });
+
+                        document.querySelectorAll(`[id^="sh-aml-badge-"]`).forEach(el => {
+                            const parent = el.closest('.space-y-3') || el.closest('.p-4');
+                            if (parent && parent.innerText.toLowerCase().includes(pName)) {
+                                el.outerHTML = badgeHtml;
+                            }
+                        });
+                    }
+                });
+
+            } catch (err) {
+                console.error('Application AML screening error:', err);
+                if (indicator) {
+                    indicator.innerHTML = `<span class="text-xs font-bold text-red-600">Screening failed: ${escapeHtml(err.message)}</span>`;
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `${getModalSvg('sparkles', 'w-3.5 h-3.5')}<span>Re-Screen Officers</span>`;
+                }
+                if (window.lucide) {
+                    try { lucide.createIcons(); } catch (e) { }
+                }
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.lucide) lucide.createIcons();
+            const params = new URLSearchParams(window.location.search);
+            const appId = params.get('id');
+            if (appId) {
+                openReviewModal(appId);
+            } else {
+                closeReviewModal();
+            }
+        });
+    </script>
+</body>
+
+</html>
