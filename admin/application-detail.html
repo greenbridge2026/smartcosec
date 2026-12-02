@@ -1918,7 +1918,7 @@
 
         window.retriggerClientEmail = async function (appId, btn) {
             if (!appId) return;
-            if (!confirm('Resend signature reminder email to the client for pending documents?')) return;
+            if (!confirm('Resend the "Application Approved" email (with portal link & document request) to the client?')) return;
             const origText = btn ? btn.innerText : 'Retrigger Email to Client';
             if (btn) { btn.disabled = true; btn.innerText = 'Sending Email...'; }
             try {
@@ -1926,19 +1926,19 @@
                 const headers = authObj.token
                     ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authObj.token }
                     : { 'Content-Type': 'application/json' };
-                const res = await fetch(`/api/admin/applications/${appId}/draft-documents/retrigger-email`, {
+                const res = await fetch(`/api/admin/applications/${appId}/resend-approval-email`, {
                     method: 'POST',
                     headers,
                     body: JSON.stringify({})
                 });
                 const out = await res.json().catch(() => ({}));
                 if (res.ok) {
-                    alert(`Email retriggered to ${out.recipientEmail || 'client'} for ${out.documentCount || 0} pending document(s)!`);
+                    alert(`Application Approved email resent to ${out.recipientEmail || 'client'}!`);
                 } else {
-                    alert(out.error || 'Failed to retrigger email.');
+                    alert(out.error || 'Failed to resend Application Approved email.');
                 }
             } catch (e) {
-                alert('Failed to retrigger email.');
+                alert('Failed to resend Application Approved email.');
             } finally {
                 if (btn) { btn.disabled = false; btn.innerText = origText; }
             }
