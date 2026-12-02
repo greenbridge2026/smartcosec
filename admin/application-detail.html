@@ -1655,6 +1655,95 @@
                 `;
             }).filter(Boolean).join("");
 
+            const dirRecords = Array.isArray(d.directorKycRecords) && d.directorKycRecords.length > 0
+                ? d.directorKycRecords
+                : (Array.isArray(d.directors) ? d.directors : []);
+            const shRecords = Array.isArray(d.shareholderKycRecords) && d.shareholderKycRecords.length > 0
+                ? d.shareholderKycRecords
+                : (Array.isArray(d.shareholders) ? d.shareholders : []);
+            const shareCap = d.shareCapital || {};
+            const fyeVal = d.fye || (d.fyeMonth && d.fyeDay ? `${d.fyeDay} ${d.fyeMonth}` : '');
+
+            const renderInlineDocBadges = (rec) => {
+                if (!rec || typeof rec !== 'object') return '';
+                const links = [];
+                const addLink = (label, val) => {
+                    if (!val) return;
+                    const url = typeof val === 'string' ? val : (val.url || val.fileUrl || val.downloadUrl || '');
+                    const name = typeof val === 'string' ? label : (val.name || val.fileName || label);
+                    if (url) {
+                        links.push(`<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold hover:bg-blue-100">📄 ${escapeHtml(name)}</a>`);
+                    } else if (typeof val === 'object' && val.name) {
+                        links.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">✓ ${escapeHtml(val.name)}</span>`);
+                    }
+                };
+                if (rec.docs && typeof rec.docs === 'object') {
+                    Object.entries(rec.docs).forEach(([k, v]) => addLink(k, v));
+                }
+                addLink('ID / Passport', rec.idDocumentUrl || rec.passportUrl || rec.idDoc);
+                addLink('Address Proof', rec.addressProofUrl || rec.proofOfAddress);
+                addLink('COI / BizFile', rec.coiUrl || rec.bizfileUrl);
+                addLink('M&A / Constitution', rec.maUrl || rec.constitutionUrl);
+                addLink('Ownership Chart', rec.ownershipChartUrl || rec.chartUrl);
+                return links.length ? `<div class="flex flex-wrap gap-1.5 mt-2">${links.join('')}</div>` : '';
+            };
+
+            const directorsCollectedHtml = dirRecords.length > 0 ? dirRecords.map((dir, i) => {
+                const name = sanitizeApplicantText(dir.fullName || dir.name || `Director #${i + 1}`);
+                const idText = [dir.idType, dir.idNumber || dir.idNum].filter(Boolean).join(' ');
+                const addr = dir.residentialAddress || dir.address || dir.addr || '—';
+                const roleLabel = dir.isNominee ? 'Nominee Director' : (dir.isForeign || dir.isLocalDirector === false ? 'Foreign Director' : 'Local Resident Director');
+                return `
+                    <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-extrabold text-slate-900">${escapeHtml(name)}</div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${escapeHtml(roleLabel)}</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                            <div><span class="text-slate-400">ID / Passport:</span> <strong>${escapeHtml(idText || '—')}</strong></div>
+                            <div><span class="text-slate-400">Nationality:</span> <strong>${escapeHtml(dir.nationality || '—')}</strong></div>
+                            <div><span class="text-slate-400">Email:</span> ${escapeHtml(dir.email || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(dir.mobile || dir.phone || dir.phoneRaw || '—')}</div>
+                            ${dir.dateOfBirth ? `<div><span class="text-slate-400">DOB:</span> ${escapeHtml(dir.dateOfBirth)}</div>` : ''}
+                            <div class="sm:col-span-2"><span class="text-slate-400">Residential Address:</span> ${escapeHtml(addr)}</div>
+                        </div>
+                        ${renderInlineDocBadges(dir)}
+                    </div>
+                `;
+            }).join('') : `<div class="text-xs text-slate-400 italic">No director KYC details collected yet.</div>`;
+
+            const shareholdersCollectedHtml = shRecords.length > 0 ? shRecords.map((sh, i) => {
+                const name = sanitizeApplicantText(sh.fullName || sh.companyName || sh.name || `Shareholder #${i + 1}`);
+                const isCorp = String(sh.type || sh.slotType || '').toLowerCase().includes('corporate');
+                const pct = sh.sharePercentage != null ? sh.sharePercentage : (sh.sharePercent != null ? sh.sharePercent : '—');
+                const sharesCount = sh.shares != null ? sh.shares : '—';
+                const idText = sh.registrationNumber || sh.uen || sh.idNumber || sh.idNum || '—';
+                const addr = sh.registeredAddress || sh.residentialAddress || sh.address || sh.addr || '—';
+                const authReps = Array.isArray(sh.authorizedReps) ? sh.authorizedReps : [];
+                const ubos = Array.isArray(sh.ubos) ? sh.ubos : [];
+                return `
+                    <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-extrabold text-slate-900">${escapeHtml(name)}</div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isCorp ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-purple-50 text-purple-700 border border-purple-200'}">${isCorp ? 'Corporate' : 'Individual'}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(String(pct))}%${sharesCount !== '—' ? ` (${escapeHtml(String(sharesCount))} shares)` : ''}</span>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                            <div><span class="text-slate-400">${isCorp ? 'UEN / Reg No:' : 'ID / Passport:'}</span> <strong>${escapeHtml(idText)}</strong></div>
+                            <div><span class="text-slate-400">${isCorp ? 'Jurisdiction:' : 'Nationality:'}</span> <strong>${escapeHtml(sh.countryOfIncorporation || sh.nationality || '—')}</strong></div>
+                            <div><span class="text-slate-400">Email:</span> ${escapeHtml(sh.email || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(sh.mobile || sh.phone || sh.phoneRaw || '—')}</div>
+                            <div class="sm:col-span-2"><span class="text-slate-400">Address:</span> ${escapeHtml(addr)}</div>
+                        </div>
+                        ${authReps.length > 0 ? `<div class="mt-2 pt-2 border-t border-slate-200/70 text-[11px] text-slate-600"><span class="font-bold text-slate-700">Authorised Rep(s):</span> ${authReps.map(r => escapeHtml(r.fullName || r.name || 'Rep')).join(', ')}</div>` : ''}
+                        ${ubos.length > 0 ? `<div class="text-[11px] text-slate-600"><span class="font-bold text-slate-700">UBO(s):</span> ${ubos.map(u => escapeHtml(u.fullName || u.name || 'UBO')).join(', ')}</div>` : ''}
+                        ${renderInlineDocBadges(sh)}
+                    </div>
+                `;
+            }).join('') : `<div class="text-xs text-slate-400 italic">No shareholder KYC details collected yet.</div>`;
+
             // Assemble clean, tabbed Content HTML
             const contentHtml = `
                 <div class="space-y-5">
@@ -1664,6 +1753,7 @@
                         <button type="button" onclick="switchAppDetailTab('activities')" id="tab-btn-activities" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Business Activities (SSIC)</button>
                         <button type="button" onclick="switchAppDetailTab('governance')" id="tab-btn-governance" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Governance &amp; Office</button>
                         <button type="button" onclick="switchAppDetailTab('applicant')" id="tab-btn-applicant" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Applicant Contact</button>
+                        <button type="button" onclick="switchAppDetailTab('aml')" id="tab-btn-aml" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">AML Screening</button>
                         <button type="button" onclick="switchAppDetailTab('payment')" id="tab-btn-payment" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Payment Gate</button>
                         <button type="button" onclick="switchAppDetailTab('drafts')" id="tab-btn-drafts" class="app-detail-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-600 hover:bg-slate-100">Draft Documents</button>
                     </div>
@@ -1828,9 +1918,36 @@
                         </div>
                     </div>
 
+                    <!-- 4b. Collected Directors Details & KYC -->
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Collected Directors Details &amp; KYC (${dirRecords.length})</h4>
+                                <p class="text-[11px] text-slate-400">Director particulars and uploaded identity/address documents</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${directorsCollectedHtml}</div>
+                    </div>
+
+                    <!-- 4c. Collected Shareholders, Share Capital & FYE -->
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Collected Shareholders &amp; Share Allocation (${shRecords.length})</h4>
+                                <p class="text-[11px] text-slate-400">Shareholding breakdown, capital structure, and KYC documents</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                ${shareCap.ordinaryShares || shareCap.ordinaryAmount ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">${escapeHtml(shareCap.currency || 'SGD')} ${escapeHtml(String(shareCap.ordinaryAmount || 0))} (${escapeHtml(String(shareCap.ordinaryShares || 0))} shares)</span>` : ''}
+                                ${fyeVal ? `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold">FYE: ${escapeHtml(String(fyeVal))}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${shareholdersCollectedHtml}</div>
+                    </div>
+
                     <!-- 5. Primary Applicant Particulars & Meta Card -->
                     </div>
-                    <div id="tab-panel-applicant" class="app-detail-tab-panel hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
+                    <div id="tab-panel-applicant" class="app-detail-tab-panel hidden space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
                         <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
                             <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
                                 ${getModalSvg("user", "w-4 h-4 text-slate-700")}
@@ -1862,6 +1979,43 @@
                                 <div class="text-[10px] text-slate-400">${submissionDate}</div>
                             </div>
                         </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Client Uploaded Documents</h4>
+                                <p class="text-[11px] text-slate-400">KYC, ID, address proof, and incorporation documents submitted by client</p>
+                            </div>
+                        </div>
+                        <div id="app-collected-docs-list" class="text-xs text-slate-500">Loading client documents...</div>
+                    </div>
+                    </div>
+                    <div id="tab-panel-aml" class="app-detail-tab-panel hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+                                    ${getModalSvg("shield-check", "w-4 h-4 text-rose-600")}
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-slate-900">Real-Time AML, PEP &amp; Sanctions Screening</h4>
+                                    <p class="text-[11px] text-slate-400">Screens Applicant, Directors, and Shareholders against MAS, UN &amp; OFAC watchlists</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="app-aml-latency" class="text-[11px] font-mono text-slate-400"></span>
+                                <button type="button" id="btn-run-app-aml" onclick="runApplicationAmlScreen()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
+                                    ${getModalSvg("shield-check", "w-3.5 h-3.5")}
+                                    <span>Run AML Check</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="app-aml-summary-banner" class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                            <div id="app-aml-status-indicator" class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-semibold text-slate-600">Click <strong>Run AML Check</strong> above to screen all officers and shareholders.</span>
+                            </div>
+                            <div id="app-aml-directive" class="hidden text-xs text-slate-600"></div>
+                        </div>
+                        <div id="app-aml-parties-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
                     </div>
                     <div id="tab-panel-payment" class="app-detail-tab-panel hidden">
                         <div id="admin-app-payment-gate"></div>
@@ -1896,6 +2050,37 @@
                     createdBy: authObj.name || authObj.email || 'Admin'
                 });
             }
+            (async () => {
+                const listEl = document.getElementById('app-collected-docs-list');
+                if (!listEl) return;
+                try {
+                    const q = app.userId ? `clientId=${encodeURIComponent(app.userId)}` : `companyName=${encodeURIComponent(companyTitle)}`;
+                    const res = await fetch(`/api/documents?${q}`, { headers: getHeaders() });
+                    const docs = res.ok ? await res.json() : [];
+                    if (!Array.isArray(docs) || docs.length === 0) {
+                        listEl.innerHTML = `<div class="text-xs text-slate-400 italic">No uploaded client documents found yet.</div>`;
+                        return;
+                    }
+                    listEl.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">` + docs.map(doc => {
+                        const fileUrl = doc.file || (doc.id ? `/api/documents/${doc.id}/download` : '');
+                        const st = String(doc.status || 'Pending');
+                        const stCls = st.toLowerCase().includes('approved') || st.toLowerCase().includes('verified')
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200';
+                        return `
+                            <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(doc.name || doc.title || 'Document')}</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(doc.category || 'KYC')} • <span class="px-1.5 py-0.5 rounded border ${stCls} font-bold">${escapeHtml(st)}</span></div>
+                                </div>
+                                ${fileUrl ? `<a href="${escapeHtml(fileUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0">View</a>` : ''}
+                            </div>
+                        `;
+                    }).join('') + `</div>`;
+                } catch (e) {
+                    listEl.innerHTML = `<div class="text-xs text-slate-400 italic">Unable to load client documents.</div>`;
+                }
+            })();
             if (window._activeAppDetailTab) {
                 switchAppDetailTab(window._activeAppDetailTab);
             }
