@@ -9267,6 +9267,9 @@ function renderDocuments(container) {
     `;
 
     window.renderFilteredDocsTable();
+    if (typeof window.renderClientDraftSignaturePanel === 'function') {
+        window.renderClientDraftSignaturePanel(container, state);
+    }
     if (window.lucide) window.lucide.createIcons();
 }
 

@@ -13,6 +13,7 @@
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
     <script src="/messages-enhancements.js"></script>
     <script src="/payment-gate.js"></script>
+    <script src="/doc-drafting.js"></script>
     <script src="/staff-sticky-notes.js" onerror="this.onerror=null;this.src='/staff/staff-sticky-notes.js'"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -3987,6 +3988,11 @@
                                                                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
                                                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
                                                                     Initiate Payment
+                                                                </button>
+                                                                <button type="button" onclick="openStaffAppDocumentDrafting()"
+                                                                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                                                    Draft Documents
                                                                 </button>
                                                                 <button type="button" onclick="openStaffAppRejectSection()"
                                                                 class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer">
@@ -8809,6 +8815,16 @@
                                                             if (!el) return;
                                                             el.classList.remove('hidden');
                                                             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                                        };
+
+                                                        window.openStaffAppDocumentDrafting = function () {
+                                                            if (!currentStaffReviewingApp || typeof window.openDocumentDraftingModal !== 'function') return;
+                                                            const staffAuth = JSON.parse(localStorage.getItem('staff_auth') || localStorage.getItem('admin_auth') || '{}');
+                                                            const appId = currentStaffReviewingApp.rawId || currentStaffReviewingApp.id;
+                                                            window.openDocumentDraftingModal(appId, {
+                                                                getHeaders: () => staffAuth.token ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + staffAuth.token } : { 'Content-Type': 'application/json' },
+                                                                createdBy: (typeof CURRENT_STAFF_NAME !== 'undefined' && CURRENT_STAFF_NAME) ? CURRENT_STAFF_NAME : (staffAuth.name || 'Staff')
+                                                            });
                                                         };
 
                                                         // --- PRIORITY & PICKUP ACTIONS FROM REVIEW MODAL ---
