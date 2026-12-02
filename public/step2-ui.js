@@ -604,26 +604,24 @@
         const totalCapAmount = parseFloat(cap.amount) || 0;
         const totalPct = shs.reduce((sum, s) => sum + (parseFloat(s.sharePercent != null ? s.sharePercent : (shs.length === 1 ? 100 : 0)) || 0), 0);
         const completedCount = shs.filter(s => s.name && (s.email || s.phoneRaw)).length;
-        const hasCorpSh = shs.some(s => s.type === 'corporate');
+        const indEntries = shs.map((sh, idx) => ({ sh, idx })).filter(({ sh }) => sh.type !== 'corporate');
+        const corpEntries = shs.map((sh, idx) => ({ sh, idx })).filter(({ sh }) => sh.type === 'corporate');
+        const hasCorpSh = corpEntries.length > 0;
 
-        return `
-            <div style="text-align:center;margin:0.5rem 0 0.75rem;">
-                <h2 style="margin:0;font-size:1.55rem;font-weight:800;color:#0f172a;">Shareholder Identity, Share Allocation &amp; Contact Details</h2>
-                <p style="margin:0.45rem auto 0;max-width:650px;font-size:0.83rem;color:#64748b;line-height:1.5;">
-                    Provide the identification or entity registration details, residential or registered address, email address, and shareholding allocation for your ${shs.length} shareholder(s).
-                </p>
-            </div>
+        const shSummaryParts = [];
+        if (indEntries.length > 0) shSummaryParts.push(`${indEntries.length} individual`);
+        if (corpEntries.length > 0) shSummaryParts.push(`${corpEntries.length} corporate`);
+        const shSummaryText = shSummaryParts.length > 0 ? shSummaryParts.join(' and ') : `${shs.length}`;
 
-            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:0.75rem 1.15rem;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;">
-                <div><strong>Configured Share Capital:</strong> ${esc(currency)} ${totalCapAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · ${totalCapShares.toLocaleString()} Shares</div>
-                <span style="padding:4px 10px;border-radius:8px;background:${Math.abs(totalPct - 100) < 0.01 ? '#dcfce7' : '#fef3c7'};color:${Math.abs(totalPct - 100) < 0.01 ? '#166534' : '#92400e'};font-weight:800;font-size:0.72rem;">✓ Total shares ${totalPct}% / 100%</span>
-            </div>
-
+        const renderShareholderSection = (sectionTitle, entries, isCorporateSection) => {
+            if (!entries.length) return '';
+            const secCompleted = entries.filter(({ sh }) => sh.name && (sh.email || sh.phoneRaw)).length;
+            return `
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:1.5rem;">
                 <div style="margin-bottom:1rem;">
-                    <div style="font-size:0.95rem;font-weight:800;color:#0f172a;">Shareholders (${shs.length})</div>
+                    <div style="font-size:0.95rem;font-weight:800;color:#0f172a;">${sectionTitle} (${entries.length})</div>
                     <span style="display:inline-block;margin-top:0.5rem;padding:4px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:0.72rem;font-weight:700;color:#475569;">
-                        ${completedCount} of ${shs.length} completed
+                        ${secCompleted} of ${entries.length} completed
                     </span>
                 </div>
 
@@ -631,7 +629,7 @@
                     <table style="width:100%;border-collapse:collapse;text-align:left;">
                         <thead>
                             <tr style="border-bottom:1px solid #f1f5f9;font-size:0.68rem;font-weight:800;color:#64748b;text-transform:uppercase;">
-                                <th style="padding:10px 8px;">Shareholder</th>
+                                <th style="padding:10px 8px;">${isCorporateSection ? 'Corporate Shareholder' : 'Individual Shareholder'}</th>
                                 <th style="padding:10px 8px;">Documents (OCR)</th>
                                 <th style="padding:10px 8px;">Email &amp; Contact</th>
                                 <th style="padding:10px 8px;">Allocation</th>
@@ -639,15 +637,15 @@
                             </tr>
                         </thead>
                         <tbody>
-                            ${shs.map((sh, idx) => {
+                            ${entries.map(({ sh, idx }, localIdx) => {
                                 const docs = sh.docs || {};
                                 const isExpanded = !!expandedShareholders[idx];
                                 return `
                                     <tr style="border-bottom:1px solid #f1f5f9;vertical-align:top;">
                                         <td style="padding:14px 8px;min-width:170px;">
                                             <div style="font-size:0.86rem;font-weight:800;color:#0f172a;">${esc(sh.name || 'Pending name')}</div>
-                                            <div style="font-size:0.74rem;color:#64748b;margin-top:2px;">${sh.type === 'corporate' ? 'Corporate Shareholder' : 'Individual Shareholder'} ${idx + 1}</div>
-                                            ${dirs.length > 0 && sh.type !== 'corporate' ? `
+                                            <div style="font-size:0.74rem;color:#64748b;margin-top:2px;">${isCorporateSection ? 'Corporate Shareholder' : 'Individual Shareholder'} ${localIdx + 1}</div>
+                                            ${dirs.length > 0 && !isCorporateSection ? `
                                                 <div style="margin-top:8px;">
                                                     <div style="font-size:0.62rem;font-weight:800;color:#64748b;text-transform:uppercase;">Copy Details From</div>
                                                     <select onchange="if(this.value !== '') wizard.copyDirectorToShareholder(parseInt(this.value), ${idx})" style="margin-top:3px;width:100%;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.72rem;font-weight:600;">
@@ -660,16 +658,16 @@
                                         <td style="padding:14px 8px;min-width:320px;">
                                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                                                 <div>
-                                                    <div style="font-size:0.65rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">ID Document</div>
-                                                    <input type="file" id="s2-sh-id-${idx}" style="display:none;" accept=".pdf,.png,.jpg,.jpeg" onchange="wizard.handleDocUpload(event, '${sh.type === 'corporate' ? 'corp_shareholder' : 'ind_shareholder'}', ${idx}, 'idDoc')">
+                                                    <div style="font-size:0.65rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">${isCorporateSection ? 'COI / BizFile' : 'ID Document'}</div>
+                                                    <input type="file" id="s2-sh-id-${idx}" style="display:none;" accept=".pdf,.png,.jpg,.jpeg" onchange="wizard.handleDocUpload(event, '${isCorporateSection ? 'corp_shareholder' : 'ind_shareholder'}', ${idx}, 'idDoc')">
                                                     <button type="button" onclick="document.getElementById('s2-sh-id-${idx}').click()" style="width:100%;padding:8px 10px;border:1.5px dashed ${docs.idDoc ? '#22c55e' : '#cbd5e1'};border-radius:10px;background:${docs.idDoc ? '#f0fdf4' : '#ffffff'};color:${docs.idDoc ? '#166534' : '#334155'};font-size:0.76rem;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                                        ${docs.idDoc ? '✓ ' + esc(docs.idDoc.name) : '↑ Upload NRIC Front'}
+                                                        ${docs.idDoc ? '✓ ' + esc(docs.idDoc.name) : (isCorporateSection ? '↑ Upload COI / BizFile' : '↑ Upload NRIC Front')}
                                                     </button>
-                                                    <button type="button" onclick="step2UseSampleDoc('shareholder', ${idx}, 'idDoc')" style="background:none;border:none;color:#2563eb;font-size:0.69rem;font-weight:700;cursor:pointer;margin-top:4px;padding:0;font-family:inherit;">Use sample NRIC</button>
+                                                    <button type="button" onclick="step2UseSampleDoc('shareholder', ${idx}, 'idDoc')" style="background:none;border:none;color:#2563eb;font-size:0.69rem;font-weight:700;cursor:pointer;margin-top:4px;padding:0;font-family:inherit;">${isCorporateSection ? 'Use sample COI' : 'Use sample NRIC'}</button>
                                                 </div>
                                                 <div>
                                                     <div style="font-size:0.65rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Address Proof</div>
-                                                    <input type="file" id="s2-sh-addr-${idx}" style="display:none;" accept=".pdf,.png,.jpg,.jpeg" onchange="wizard.handleDocUpload(event, '${sh.type === 'corporate' ? 'corp_shareholder' : 'ind_shareholder'}', ${idx}, 'proofOfAddress')">
+                                                    <input type="file" id="s2-sh-addr-${idx}" style="display:none;" accept=".pdf,.png,.jpg,.jpeg" onchange="wizard.handleDocUpload(event, '${isCorporateSection ? 'corp_shareholder' : 'ind_shareholder'}', ${idx}, 'proofOfAddress')">
                                                     <button type="button" onclick="document.getElementById('s2-sh-addr-${idx}').click()" style="width:100%;padding:8px 10px;border:1.5px dashed ${docs.proofOfAddress ? '#22c55e' : '#cbd5e1'};border-radius:10px;background:${docs.proofOfAddress ? '#f0fdf4' : '#ffffff'};color:${docs.proofOfAddress ? '#166534' : '#334155'};font-size:0.76rem;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                                                         ${docs.proofOfAddress ? '✓ ' + esc(docs.proofOfAddress.name) : '↑ Upload NRIC Back / Bill'}
                                                     </button>
@@ -720,6 +718,24 @@
                     </table>
                 </div>
             </div>
+            `;
+        };
+
+        return `
+            <div style="text-align:center;margin:0.5rem 0 0.75rem;">
+                <h2 style="margin:0;font-size:1.55rem;font-weight:800;color:#0f172a;">Shareholder Identity, Share Allocation &amp; Contact Details</h2>
+                <p style="margin:0.45rem auto 0;max-width:650px;font-size:0.83rem;color:#64748b;line-height:1.5;">
+                    Provide the identification or entity registration details, residential or registered address, email address, and shareholding allocation for your ${shSummaryText} shareholder(s).
+                </p>
+            </div>
+
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:0.75rem 1.15rem;display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;">
+                <div><strong>Configured Share Capital:</strong> ${esc(currency)} ${totalCapAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · ${totalCapShares.toLocaleString()} Shares</div>
+                <span style="padding:4px 10px;border-radius:8px;background:${Math.abs(totalPct - 100) < 0.01 ? '#dcfce7' : '#fef3c7'};color:${Math.abs(totalPct - 100) < 0.01 ? '#166534' : '#92400e'};font-weight:800;font-size:0.72rem;">✓ Total shares ${totalPct}% / 100%</span>
+            </div>
+
+            ${renderShareholderSection('Individual Shareholders', indEntries, false)}
+            ${renderShareholderSection('Corporate Shareholders', corpEntries, true)}
 
             ${hasCorpSh ? `<div>${w.renderSubStepCorporateShareholders()}${w.renderSubStepCorporateReps()}</div>` : ''}
 
