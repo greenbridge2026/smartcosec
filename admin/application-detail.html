@@ -881,11 +881,10 @@
         async function loadStaffList() {
             let remoteStaff = [];
             try {
-                const authObj = JSON.parse(localStorage.getItem('admin_auth') || '{}');
-                const token = authObj.token;
-                const res = await fetch('/api/admin/staff', {
-                    headers: { 'Authorization': 'Bearer ' + token }
-                });
+                const authObj = JSON.parse(localStorage.getItem('admin_auth') || localStorage.getItem('staff_auth') || '{}');
+                const token = authObj.token || localStorage.getItem('token') || '';
+                const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+                const res = await fetch('/api/admin/staff', { headers });
                 if (res.ok) {
                     remoteStaff = await res.json();
                 }
@@ -2166,6 +2165,7 @@
         // --- APPROVE FLOW ---
         window.openApproveStaffSection = function () {
             if (!currentReviewingApp) return;
+            if (!staffList || staffList.length === 0) loadStaffList();
             document.getElementById('approve-dialog').classList.remove('hidden');
             if (window.lucide) lucide.createIcons();
         };
@@ -2480,6 +2480,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) lucide.createIcons();
+            loadStaffList();
             const params = new URLSearchParams(window.location.search);
             const appId = params.get('id');
             if (appId) {
