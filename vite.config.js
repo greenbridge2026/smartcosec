@@ -66,6 +66,7 @@ export default defineConfig(({ mode }) => {
           adminMessages: resolve(__dirname, 'admin/messages.html'),
           adminPackages: resolve(__dirname, 'admin/packages.html'),
           adminReports: resolve(__dirname, 'admin/reports.html'),
+          adminSettings: resolve(__dirname, 'admin/settings.html'),
           adminStaff: resolve(__dirname, 'admin/staff.html'),
           adminUsers: resolve(__dirname, 'admin/users.html'),
           adminSsic: resolve(__dirname, 'admin/ssic.html'),
