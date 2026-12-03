@@ -1408,6 +1408,31 @@
                             alertEl.classList.remove('hidden');
                         }
                     }
+
+                    const appId = currentReviewingApp && (currentReviewingApp.id || currentReviewingApp.rawId);
+                    if (appId) {
+                        const normalizedStatus = (data.status === 'available' || data.available) ? 'available' : (data.status || 'taken');
+                        const checkPayload = {
+                            index,
+                            name,
+                            suffix,
+                            status: normalizedStatus,
+                            similarEntity: data.similarEntity || '',
+                            similarUen: data.similarUen || '',
+                            matchedEntityName: data.matchedEntityName || '',
+                            matchedUen: data.matchedUen || '',
+                            message: data.message || ''
+                        };
+                        if (!currentReviewingApp.data) currentReviewingApp.data = {};
+                        if (!currentReviewingApp.data.nameChecks) currentReviewingApp.data.nameChecks = {};
+                        currentReviewingApp.data.nameChecks[`names[${index}]`] = checkPayload;
+                        currentReviewingApp.data.nameChecks[name] = checkPayload;
+                        fetch(`/api/admin/applications/${appId}/name-check`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(checkPayload)
+                        }).catch(() => {});
+                    }
                 } else {
                     badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200';
                     badgeEl.innerText = 'Check Failed';
@@ -1639,8 +1664,9 @@
                 const s = c.status || "pending";
                 let tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">⚪ Pending ACRA Check</span>`;
                 if (s === "available") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
-                else if (s === "taken") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">🔴 Taken / In Use</span>`;
-                else if (s === "similar") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">🟡 Similar Name Exists</span>`;
+                else if (s === "taken") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">🔴 ${c.matchedEntityName ? `Taken (${escapeHtml(c.matchedEntityName)})` : 'Taken / In Use'}</span>`;
+                else if (s === "similar") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">🟡 ${c.similarEntity ? `Similar: ${escapeHtml(c.similarEntity)}` : 'Similar Name Exists'}</span>`;
+                else if (s === "restricted") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">⚠️ Restricted Word</span>`;
 
                 return `
                     <div class="p-3.5 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors">
