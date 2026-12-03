@@ -120,10 +120,14 @@ async function fetchData() {
             fetch(`/api/clients/${state.user.id}/company`).then(async cRes => {
                 if (cRes.ok) {
                     const cData = await cRes.json();
+                    if (cData.serviceId) state.requirementId = cData.serviceId;
                     if (cData.details) {
                         state.requirements = cData.details;
                     }
                     if (cData.companyName) state.user.companyName = cData.companyName;
+                    if (state.requirements && state.user?.companyName && !state.requirements.companyName) {
+                        state.requirements.companyName = state.user.companyName;
+                    }
                     if (cData.name) state.user.name = cData.name;
                     if (cData.email) state.user.email = cData.email;
                     updateClientHeaderUI();
@@ -476,15 +480,16 @@ function switchTab(tab) {
     const view = document.getElementById('main-view');
     const title = document.getElementById('page-title');
 
-    // Hide onboarding tab if existing client
+    // Hide onboarding tab if existing client and portal is activated
+    const urlParamsTab = new URLSearchParams(window.location.search).get('tab');
     const isNewClient = localStorage.getItem('is_new_client') === 'true' || 
                         localStorage.getItem('globalisor_is_new_client') === 'true' || 
                         new URLSearchParams(window.location.search).get('is_new') === 'true' || 
-                        new URLSearchParams(window.location.search).get('tab') === 'onboarding';
+                        urlParamsTab === 'onboarding';
 
     const obNavBtn = document.getElementById('nav-onboarding');
     if (obNavBtn) {
-        obNavBtn.style.display = isNewClient ? '' : 'none';
+        obNavBtn.style.display = (isNewClient || !state.portalActivated || tab === 'onboarding') ? '' : 'none';
     }
 
     // Section Routing
