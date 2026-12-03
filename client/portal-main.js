@@ -881,6 +881,7 @@ async function renderOnboarding(container) {
             const reqJson = await reqRes.json();
             reqData = reqJson.data;
             state.requirements = reqData;
+            if (window.updateClientHeaderUI) window.updateClientHeaderUI();
         }
     } catch (e) {
         console.error("Failed to fetch requirements:", e);
@@ -3733,9 +3734,12 @@ async function obSubmitAllForVerification() {
 }
 
 window.updateClientHeaderUI = function() {
+    updateClientHeaderUI();
+    const authObj = JSON.parse(localStorage.getItem('client_auth') || '{}');
     const reqData = (state && state.requirements && state.requirements.excelData) ? state.requirements.excelData : ((state && state.requirements) || {});
-    const companyName = reqData.companyName || (state && state.user && state.user.companyName) || '3B Trading & Consulting Pte. Ltd.';
-    const uen = reqData.uen || (state && state.user && state.user.uen) || '201602068C';
+    const proposedName = Array.isArray(reqData.names) && reqData.names[0] ? reqData.names[0] : (reqData.proposedCompanyName || '');
+    const companyName = reqData.companyName || proposedName || (state && state.user && state.user.companyName) || (state && state.companyName) || authObj.companyName || 'My Company';
+    const uen = reqData.uen || (state && state.user && state.user.uen) || authObj.uen || 'Pending';
 
     const headerName = document.getElementById('header-company-name');
     if (headerName) headerName.innerText = companyName;

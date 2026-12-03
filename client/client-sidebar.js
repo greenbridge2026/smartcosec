@@ -139,9 +139,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const authString = localStorage.getItem('client_auth');
     const auth = authString ? JSON.parse(authString) : { name: 'Client User' };
     const reqData = (window.state && window.state.requirements && window.state.requirements.excelData) ? window.state.requirements.excelData : ((window.state && window.state.requirements) || {});
-    const companyName = reqData.companyName || (window.state && window.state.user && window.state.user.companyName) || auth.companyName || '3B Trading & Consulting Pte. Ltd.';
-    const uen = reqData.uen || (window.state && window.state.user && window.state.user.uen) || auth.uen || '201602068C';
-    const initials = companyName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) || '3T';
+    const proposedName = Array.isArray(reqData.names) && reqData.names[0] ? reqData.names[0] : (reqData.proposedCompanyName || '');
+    const companyName = reqData.companyName || proposedName || (window.state && window.state.user && window.state.user.companyName) || (window.state && window.state.companyName) || auth.companyName || 'My Company';
+    const uen = reqData.uen || (window.state && window.state.user && window.state.user.uen) || auth.uen || 'Pending';
+    const initials = companyName.split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'CO';
 
     // 3. Inject Mobile Header & Sidebar
     const isMessagesPage = window.location.pathname.includes('messages.html');
