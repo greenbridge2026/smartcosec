@@ -4445,15 +4445,18 @@
                                                             }
                                                         }
 
-                                                        // Automatic MutationObserver to guarantee dynamic icons are always created
+                                                        // Automatic MutationObserver to guarantee dynamic icons are always created (without re-triggering on <svg>)
                                                         try {
+                                                            let _creatingIcons = false;
                                                             const _iconObserver = new MutationObserver((mutations) => {
+                                                                if (_creatingIcons) return;
                                                                 let hasNewIcons = false;
                                                                 for (const m of mutations) {
                                                                     if (m.type === 'childList' && m.addedNodes.length > 0) {
                                                                         for (const node of m.addedNodes) {
                                                                             if (node.nodeType === 1) {
-                                                                                if (node.hasAttribute('data-lucide') || node.querySelector('[data-lucide]')) {
+                                                                                const tag = (node.tagName || '').toLowerCase();
+                                                                                if ((tag !== 'svg' && node.hasAttribute('data-lucide')) || node.querySelector('i[data-lucide]')) {
                                                                                     hasNewIcons = true;
                                                                                     break;
                                                                                 }
@@ -4462,7 +4465,18 @@
                                                                     }
                                                                     if (hasNewIcons) break;
                                                                 }
-                                                                if (hasNewIcons) safeCreateIcons();
+                                                                if (hasNewIcons) {
+                                                                    _creatingIcons = true;
+                                                                    try {
+                                                                        _iconObserver.disconnect();
+                                                                        safeCreateIcons();
+                                                                    } finally {
+                                                                        if (document.body) {
+                                                                            _iconObserver.observe(document.body, { childList: true, subtree: true });
+                                                                        }
+                                                                        _creatingIcons = false;
+                                                                    }
+                                                                }
                                                             });
                                                             document.addEventListener('DOMContentLoaded', () => {
                                                                 _iconObserver.observe(document.body, { childList: true, subtree: true });
