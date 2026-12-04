@@ -193,6 +193,14 @@
             </div>
         </div>
         <div class="flex items-center justify-end gap-3 relative">
+            <div class="bg-slate-100/80 border border-slate-200 p-0.5 rounded-xl flex items-center">
+                <button id="view-mode-table" onclick="setViewMode('table')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Table
+                </button>
+                <button id="view-mode-kanban" onclick="setViewMode('kanban')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition bg-slate-900 text-white flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="kanban-square" class="w-3.5 h-3.5"></i> Board
+                </button>
+            </div>
             <button onclick="openCreateTaskModal()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm shadow-blue-500/20">
                 <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
                 <span>Create Task</span>
@@ -208,24 +216,6 @@
     </nav>
 
     <main class="main-container">
-        <!-- Header -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-            <div>
-                <h1 class="text-2xl font-bold text-slate-900">Task & Request Command Center</h1>
-                <p class="text-xs text-slate-500 font-sans mt-0.5">Manage incoming client requests, corporate changes, queries, and assign operational tasks to staff specialists.</p>
-            </div>
-            <div class="flex items-center gap-2">
-                <div class="bg-white border border-slate-200 p-1 rounded-xl flex items-center shadow-xs">
-                    <button id="view-mode-table" onclick="setViewMode('table')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
-                        <i data-lucide="list" class="w-3.5 h-3.5"></i> Table
-                    </button>
-                    <button id="view-mode-kanban" onclick="setViewMode('kanban')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-white flex items-center gap-1.5 cursor-pointer">
-                        <i data-lucide="kanban-square" class="w-3.5 h-3.5"></i> Board
-                    </button>
-                </div>
-            </div>
-        </div>
-
         <!-- KPI Metrics Grid -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-4 mb-6">
             <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
@@ -267,22 +257,19 @@
         </div>
 
         <!-- Filter & Search Controls -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs mb-6 space-y-3.5">
-            <!-- Row 1: Search & Primary Dropdowns -->
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
-                    <div class="relative flex-1 min-w-[220px] max-w-sm">
+        <div class="bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
+                    <div class="relative flex-1 min-w-[210px] max-w-xs">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                        <input type="text" id="task-search" oninput="applyFilters()" placeholder="Search ticket #, title, company, client, category..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-sans">
+                        <input type="text" id="task-search" oninput="applyFilters()" placeholder="Search ticket #, title, company..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-sans">
                     </div>
-                    <!-- Scope Filter -->
-                    <select id="filter-scope" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                    <select id="filter-scope" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                         <option value="ALL">All Scopes</option>
-                        <option value="CLIENT">🏢 Client Tasks</option>
-                        <option value="INTERNAL">🔒 Internal To-Dos</option>
+                        <option value="CLIENT">Client Tasks</option>
+                        <option value="INTERNAL">Internal To-Dos</option>
                     </select>
-                    <!-- Status Filter -->
-                    <select id="filter-status" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                    <select id="filter-status" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                         <option value="ALL">All Statuses</option>
                         <option value="PENDING">Pending (Unassigned)</option>
                         <option value="ASSIGNED">Assigned</option>
@@ -293,88 +280,46 @@
                         <option value="LODGED">Lodged</option>
                         <option value="CANCELLED">Cancelled</option>
                     </select>
-                    <!-- Priority Filter -->
-                    <select id="filter-priority" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                    <select id="filter-priority" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                         <option value="ALL">All Priorities</option>
-                        <option value="URGENT">🚨 Urgent</option>
-                        <option value="HIGH">🔥 High</option>
-                        <option value="MEDIUM">⚡ Medium</option>
-                        <option value="LOW">☕ Low</option>
+                        <option value="URGENT">Urgent</option>
+                        <option value="HIGH">High</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="LOW">Low</option>
                     </select>
-                    <!-- Category Filter -->
-                    <select id="filter-category" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 max-w-[170px] truncate">
+                    <select id="filter-category" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 max-w-[160px] truncate">
                         <option value="ALL">All Categories</option>
                     </select>
-                    <!-- Assignee Filter -->
-                    <select id="filter-assignee" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
+                    <select id="filter-assignee" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                         <option value="ALL">All Assignees</option>
                         <option value="UNASSIGNED">Unassigned Only</option>
-                        <option value="usr-admin">Admin User</option>
-                        <option value="usr-staff">Sarah Lim</option>
                     </select>
-                    <!-- Due Date / SLA Filter -->
-                    <select id="filter-due-date" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
-                        <option value="ALL">All Due Dates</option>
-                        <option value="OVERDUE">🚨 Overdue SLA</option>
-                        <option value="DUE_TODAY">⏰ Due Today</option>
-                        <option value="DUE_THIS_WEEK">📅 Due This Week</option>
-                        <option value="UPCOMING">⏳ Upcoming</option>
-                        <option value="NO_DUE_DATE">Standard SLA / No Date</option>
+                    <select id="filter-due-date" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                        <option value="ALL">Due Date</option>
+                        <option value="OVERDUE">Overdue</option>
+                        <option value="DUE_TODAY">Due Today</option>
+                        <option value="DUE_THIS_WEEK">Due This Week</option>
+                        <option value="UPCOMING">Upcoming</option>
+                        <option value="NO_DUE_DATE">No Due Date</option>
                     </select>
-                    <!-- Sort Order -->
-                    <select id="filter-sort" onchange="applyFilters()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20">
-                        <option value="CREATED_DESC">Sort: Newest First</option>
-                        <option value="CREATED_ASC">Sort: Oldest First</option>
-                        <option value="DUE_ASC">Sort: Due Date (Earliest)</option>
-                        <option value="PRIORITY_DESC">Sort: Priority (Urgent First)</option>
-                        <option value="TICKET_ASC">Sort: Ticket # (A-Z)</option>
+                    <select id="filter-sort" onchange="applyFilters()" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                        <option value="CREATED_DESC">Newest First</option>
+                        <option value="CREATED_ASC">Oldest First</option>
+                        <option value="DUE_ASC">Due Date (Earliest)</option>
+                        <option value="PRIORITY_DESC">Priority (Urgent First)</option>
+                        <option value="TICKET_ASC">Ticket # (A-Z)</option>
                     </select>
                 </div>
-                <div class="flex items-center gap-2">
-                    <button id="admin-clear-filters-btn" onclick="clearAdminFilters()" class="hidden items-center gap-1.5 px-3 py-2 text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer" title="Reset all active filters">
+                <div class="flex items-center gap-1.5">
+                    <button id="admin-clear-filters-btn" onclick="clearAdminFilters()" class="hidden items-center gap-1 px-2.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer" title="Reset filters">
                         <i data-lucide="x" class="w-3.5 h-3.5"></i>
                         <span>Reset</span>
-                        <span id="admin-active-filters-count" class="px-1.5 py-0.2 bg-rose-200 text-rose-800 text-[10px] rounded-full font-extrabold">0</span>
+                        <span id="admin-active-filters-count" class="px-1.5 bg-rose-100 text-rose-800 text-[10px] rounded-full font-extrabold">0</span>
                     </button>
-                    <button onclick="refreshTasks()" class="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition" title="Refresh Tasks">
+                    <button onclick="refreshTasks()" class="p-2 hover:bg-slate-100 rounded-xl text-slate-500 transition cursor-pointer" title="Refresh Tasks">
                         <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                     </button>
                 </div>
-            </div>
-
-            <!-- Row 2: Quick Filter Smart Chips (Pills) -->
-            <div class="flex items-center gap-2 flex-wrap pt-2.5 border-t border-slate-100 text-xs">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1 flex items-center gap-1">
-                    <i data-lucide="sparkles" class="w-3 h-3 text-amber-500"></i> Quick:
-                </span>
-                <button type="button" onclick="toggleAdminQuickPill('URGENT_HIGH')" id="admin-pill-urgent-high" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>🔥 Urgent & High</span>
-                    <span id="admin-pill-count-urgent" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('OVERDUE')" id="admin-pill-overdue" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>🚨 Overdue SLA</span>
-                    <span id="admin-pill-count-overdue" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('WAITING')" id="admin-pill-waiting" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>⏳ Waiting Client</span>
-                    <span id="admin-pill-count-waiting" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('REVIEW')" id="admin-pill-review" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>📋 Under Review</span>
-                    <span id="admin-pill-count-review" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('POOL')" id="admin-pill-pool" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>🙋 Open Pool</span>
-                    <span id="admin-pill-count-pool" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('CLIENT_ONLY')" id="admin-pill-client" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>🏢 Client Tasks</span>
-                    <span id="admin-pill-count-client" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
-                <button type="button" onclick="toggleAdminQuickPill('INTERNAL_ONLY')" id="admin-pill-internal" class="admin-quick-pill px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">
-                    <span>🔒 Internal To-Dos</span>
-                    <span id="admin-pill-count-internal" class="text-[10px] bg-white px-1.5 py-0.2 rounded-full font-bold text-slate-700 shadow-2xs">0</span>
-                </button>
             </div>
         </div>
 
@@ -1261,12 +1206,12 @@
             const filterAssigneeSelect = document.getElementById('filter-assignee');
             if (filterAssigneeSelect) {
                 const currentFilterVal = filterAssigneeSelect.value;
-                const assignees = taskFormOptions.assignees || [];
+                const staffAssignees = (taskFormOptions.assignees || []).filter(s => (s.role || 'STAFF').toUpperCase() === 'STAFF' && s.id !== 'usr-staff');
                 let filterHtml = `
                     <option value="ALL">All Assignees</option>
                     <option value="UNASSIGNED">Unassigned Only</option>
                 `;
-                assignees.forEach(s => {
+                staffAssignees.forEach(s => {
                     filterHtml += `<option value="${s.id}">${escapeHtml(s.name)}</option>`;
                 });
                 filterAssigneeSelect.innerHTML = filterHtml;
@@ -2450,66 +2395,49 @@
                 if (list.length === 0) return `<div class="p-8 text-center text-slate-400 text-xs italic font-sans border-2 border-dashed border-slate-200/80 rounded-2xl">Drop tasks here</div>`;
                 return list.map(t => {
                     const isNew = recentlyAddedTaskIds && recentlyAddedTaskIds.has(t.id);
-                    const companyOrClient = t.companyName || t.clientName || 'Entity';
-                    const assigneeAvatar = t.assignedTo?.name
-                        ? `<div class="flex items-center gap-1.5" title="Assigned to ${t.assignedTo.name}">
-                            <div class="w-5 h-5 rounded-full bg-slate-900 text-white font-bold text-[9px] flex items-center justify-center shrink-0 shadow-2xs">${t.assignedTo.avatar || t.assignedTo.name.slice(0,2).toUpperCase()}</div>
-                            <span class="text-xs font-semibold text-slate-700 truncate max-w-[110px]">${t.assignedTo.name}</span>
+                    const isInternal = (t.taskScope || '').toUpperCase() === 'INTERNAL' || t.isInternal === true;
+                    const companyOrClient = isInternal ? 'INTERNAL OPERATIONS' : (t.companyName || t.clientName || 'Entity');
+                    const rawAssigneeId = t.assignedTo?.id || t.assignedTo?._id || '';
+                    const matchedStaff = rawAssigneeId ? (taskFormOptions.assignees || []).find(a => a.id === rawAssigneeId) : null;
+                    const assigneeName = (t.assignedTo?.name && t.assignedTo.name !== 'Specialist Staff')
+                        ? t.assignedTo.name
+                        : (matchedStaff?.name || t.assignedTo?.name || '');
+                    const assigneeAvatar = assigneeName
+                        ? `<div class="flex items-center gap-1.5" title="Assigned to ${assigneeName}">
+                            <div class="w-5 h-5 rounded-full bg-slate-900 text-white font-bold text-[9px] flex items-center justify-center shrink-0">${matchedStaff?.avatar || t.assignedTo?.avatar || assigneeName.slice(0,2).toUpperCase()}</div>
+                            <span class="text-[11px] font-semibold text-slate-700 truncate max-w-[115px]">${assigneeName}</span>
                            </div>`
                         : `<span class="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Unassigned</span>`;
 
-                    const dueUrgency = getTaskDueUrgency(t.dueDate, t.status);
-                    const urgencyBadge = dueUrgency.label ? `
-                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${dueUrgency.badgeClass}">
-                            ${dueUrgency.urgency === 'OVERDUE' ? '🚨' : (dueUrgency.urgency === 'DUE_TODAY' ? '⏰' : '⏳')} ${dueUrgency.label}
-                        </span>
-                    ` : '';
-
-                    const cardExtraClass = [
-                        isNew ? 'ring-2 ring-blue-500 shadow-lg shadow-blue-500/20 bg-blue-50/20 animate-pulse' : '',
-                        dueUrgency.cardClass
-                    ].filter(Boolean).join(' ');
-
-                    let reminderBadgeHtml = '';
-                    if (t.reminderDateTime && (t.reminderStatus || 'PENDING').toUpperCase() !== 'COMPLETED') {
-                        const rd = formatReminderDisplayDateTime(t.reminderDateTime);
-                        reminderBadgeHtml = `
-                            <div class="flex items-center gap-1 mt-1 text-[10px] font-bold ${rd.isDueNow ? 'text-rose-700 bg-rose-50 border-rose-200 animate-pulse' : 'text-amber-800 bg-amber-50 border-amber-200'} px-1.5 py-0.5 rounded border" title="${t.reminderNote || 'Follow-up'}">
-                                <span>⏰ ${rd.isDueNow ? 'Due: ' : 'Remind: '}${rd.relativeLabel || rd.formatted}</span>
-                            </div>
-                        `;
-                    }
+                    const isClosed = ['COMPLETED', 'RESOLVED', 'LODGED', 'CANCELLED'].includes((t.status || '').toUpperCase());
+                    const fmtDate = (val) => {
+                        if (!val) return '';
+                        const d = new Date(val);
+                        return isNaN(d.getTime()) ? String(val) : d.toLocaleDateString('en-SG', { day: '2-digit', month: 'short', year: 'numeric' });
+                    };
+                    const hasDue = !!t.dueDate && !isClosed;
+                    const dateColorCls = hasDue ? 'text-rose-600 font-semibold' : 'text-slate-500';
+                    const dateText = hasDue ? `Due: ${fmtDate(t.dueDate)}` : (fmtDate(t.createdAt) || 'Recent');
+                    const cardExtraClass = isNew ? 'ring-2 ring-blue-500 shadow-lg shadow-blue-500/20 bg-blue-50/20' : '';
 
                     return `
                         <div class="kanban-card group relative ${cardExtraClass}" draggable="true" 
                              ondragstart="handleDragStart(event, '${t.id}')" 
                              ondragend="handleDragEnd(event)" 
                              onclick="openTaskDetail('${t.id}')">
-                            <div class="flex items-center justify-between mb-2 gap-1.5">
-                                <span class="hidden font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/60">${t.ticketNumber || t.id}</span>
-                                <div class="flex items-center gap-1.5 ml-auto flex-wrap justify-end">
-                                    ${urgencyBadge}
-                                    ${getPriorityBadgeHtml(t.priority)}
-                                </div>
+                            <div class="flex items-start justify-between gap-2 mb-1">
+                                <h4 class="text-xs font-extrabold text-slate-900 leading-snug truncate" title="${companyOrClient}">
+                                    ${companyOrClient}
+                                </h4>
+                                <div class="shrink-0">${getPriorityBadgeHtml(t.priority)}</div>
                             </div>
-                            <h4 class="text-xs font-bold text-slate-900 leading-snug mb-1 truncate" title="${companyOrClient}">
-                                ${companyOrClient}
-                            </h4>
-                            <div class="text-[11px] text-slate-600 font-medium leading-relaxed mb-1 line-clamp-2" title="${t.title}">
+                            <div class="text-[11px] text-slate-600 font-medium leading-relaxed line-clamp-2 mb-3" title="${t.title}">
                                 ${t.title}
                             </div>
-                            ${reminderBadgeHtml}
-                            <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-[11px] gap-2 mt-2">
-                                <div class="flex flex-col gap-0.5 min-w-0" title="Task timeline">
-                                    <div class="flex items-center gap-1 text-[10px] text-slate-400 font-sans" title="Created date and pending days">
-                                        <svg class="w-3 h-3 text-slate-400 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
-                                        <span>${formatTaskDateWithPendingDays(t.createdAt, t.status)}</span>
-                                    </div>
-                                    ${dueUrgency.label ? `
-                                        <div class="text-[10px] font-sans truncate ${dueUrgency.footerClass}">
-                                            Due: ${t.dueDate || 'Approaching'} (${dueUrgency.label})
-                                        </div>
-                                    ` : ''}
+                            <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-[11px] gap-2">
+                                <div class="flex items-center gap-1.5 ${dateColorCls} min-w-0 truncate">
+                                    <svg class="w-3.5 h-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+                                    <span class="truncate">${dateText}</span>
                                 </div>
                                 <div class="shrink-0">
                                     ${assigneeAvatar}
