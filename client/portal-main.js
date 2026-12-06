@@ -76,8 +76,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     connectWebSocket();
 
     // Handle deep-linking via URL parameters / localStorage and render UI INSTANTLY
-    const targetTab = urlParams.get('tab') || localStorage.getItem('portal_active_tab') || 'home';
-    switchTab(targetTab);
+    const requestedTab = urlParams.get('tab') || localStorage.getItem('portal_active_tab') || 'onboarding';
+    state.intendedInitialTab = requestedTab;
+    const initialTab = state.portalActivated ? requestedTab : 'onboarding';
+    switchTab(initialTab);
 
     if (urlParams.get('open_ai') === 'true') {
         toggleAIAssistant();
@@ -117,18 +119,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function fetchData() {
     try {
         const promises = [
-            fetch(`/api/clients/${state.user.id}/company`).then(async cRes => {
+            fetch(`/api/clients/${state.user.id}/company${state.user?.email ? `?email=${encodeURIComponent(state.user.email)}` : ''}`).then(async cRes => {
                 if (cRes.ok) {
                     const cData = await cRes.json();
                     if (cData.serviceId) state.requirementId = cData.serviceId;
-                    if (cData.details) {
-                        state.requirements = cData.details;
+                    if (cData.details && Object.keys(cData.details).length > 0) {
+                        state.requirements = { ...(state.requirements || {}), ...cData.details };
                     }
                     if (cData.companyName) state.user.companyName = cData.companyName;
                     if (state.requirements && state.user?.companyName && !state.requirements.companyName) {
                         state.requirements.companyName = state.user.companyName;
                     }
-                    if (cData.name) state.user.name = cData.name;
+                    if (cData.name && (!state.user.name || state.user.name === 'Client User')) state.user.name = cData.name;
                     if (cData.email) state.user.email = cData.email;
                     updateClientHeaderUI();
                 }
@@ -303,10 +305,12 @@ async function fetchData() {
 function updateClientHeaderUI() {
     if (!state.user) return;
 
-    const name = state.user.name || ((state.user.firstName || '') + ' ' + (state.user.lastName || '')).trim() || 'Client User';
-    const email = state.user.email || '';
+    const req = state.requirements || {};
+    const name = state.user.name || ((state.user.firstName || '') + ' ' + (state.user.lastName || '')).trim() || (req.contact ? [req.contact.firstName, req.contact.lastName].filter(Boolean).join(' ').trim() : '') || 'Client User';
+    const email = state.user.email || req.contact?.email || '';
     const id = state.user.id || 'C-CLIENT';
-    const company = state.user.companyName || state.companyName || 'Globalisor Entity';
+    const reqCompany = (Array.isArray(req.names) && req.names[0]) || req.companyName || '';
+    const company = reqCompany || state.user.companyName || state.companyName || 'Pending Company Registration';
     const status = state.user.status || 'Active';
 
     const userNameEl = document.getElementById('user-name');
@@ -324,6 +328,19 @@ function updateClientHeaderUI() {
 
     const headerCompEl = document.getElementById('header-company-name');
     if (headerCompEl) headerCompEl.innerText = company;
+
+    const sidebarNameEl = document.getElementById('sidebar-company-name');
+    if (sidebarNameEl) sidebarNameEl.innerText = company;
+
+    const sidebarCollapsedCoEl = document.getElementById('sidebar-collapsed-company');
+    const uen = req.uen || state.user.uen || 'Pending';
+    if (sidebarCollapsedCoEl) {
+        const coInit = String(company || 'CO').split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'CO';
+        sidebarCollapsedCoEl.innerText = coInit;
+        sidebarCollapsedCoEl.title = `${company} (UEN: ${uen})`;
+    }
+    const sidebarUenEl = document.getElementById('sidebar-company-uen');
+    if (sidebarUenEl) sidebarUenEl.innerText = `UEN: ${uen}`;
 
     const headerIdEl = document.getElementById('header-client-id');
     if (headerIdEl) headerIdEl.innerText = id;
@@ -419,27 +436,28 @@ function applyPortalFreezeUI(activated) {
     ];
 
     OTHER_NAV_IDS.forEach(id => {
-        const btn = document.getElementById(id);
-        if (!btn) return;
-        if (activated) {
-            btn.classList.remove('hidden');
-            btn.style.display = '';
-        } else {
-            btn.classList.add('hidden');
-            btn.style.display = 'none';
-        }
+        document.querySelectorAll(`[id="${id}"]`).forEach(btn => {
+            if (activated) {
+                btn.classList.remove('hidden');
+                btn.style.display = '';
+            } else {
+                btn.classList.add('hidden');
+                btn.style.display = 'none';
+            }
+        });
     });
 
-    const obBtn = document.getElementById('nav-onboarding');
-    if (obBtn) {
+    document.querySelectorAll('[id="nav-onboarding"]').forEach(obBtn => {
         obBtn.classList.remove('hidden');
         obBtn.style.display = '';
         if (!activated) {
             obBtn.classList.add('active');
         }
-    }
+    });
 
-    if (!activated && state.currentTab !== 'onboarding') {
+    if (activated && state.currentTab === 'onboarding' && state.intendedInitialTab && state.intendedInitialTab !== 'onboarding') {
+        switchTab(state.intendedInitialTab);
+    } else if (!activated && state.currentTab !== 'onboarding') {
         switchTab('onboarding');
     }
 }
@@ -832,17 +850,12 @@ const DEFAULT_ONBOARDING_STEPS = [
 let ONBOARDING_STEPS = [...DEFAULT_ONBOARDING_STEPS];
 
 async function renderOnboarding(container) {
-    // Optimistic/Cached Render: If onboarding details are already loaded from previous page views, render instantly!
-    const hasCache = state.onboarding && ONBOARDING_STEPS.length > 0;
+    // Optimistic/Cached Render only if requirements are ALSO loaded; otherwise show spinner and wait for fetch
+    const hasCache = state.onboarding && state.requirements && ONBOARDING_STEPS.length > 0;
     if (hasCache) {
         if (typeof window.renderPortalOnboardingV2 === 'function') {
-        window.renderPortalOnboardingV2(container, state);
-        return;
-    }
-
-    drawOnboardingLayout(container);
-        const workspace = document.getElementById('ob-form-workspace');
-        if (workspace) renderActiveStepForm(workspace);
+            window.renderPortalOnboardingV2(container, state);
+        }
     } else {
         container.innerHTML = `
             <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:100px 20px; width:100%;">
@@ -869,18 +882,28 @@ async function renderOnboarding(container) {
     ONBOARDING_STEPS = [...DEFAULT_ONBOARDING_STEPS];
 
     // Fetch pre-registration requirements to initialize counts/lists
-    let reqData = null;
+    let reqData = state.requirements || null;
     try {
         const token = localStorage.getItem('token');
-        const reqRes = await fetch('/api/requirements', {
+        const emailQ = state.user?.email ? `?email=${encodeURIComponent(state.user.email)}` : '';
+        const reqRes = await fetch('/api/requirements' + emailQ, {
             headers: {
                 'Authorization': 'Bearer ' + token
             }
         });
         if (reqRes.ok) {
             const reqJson = await reqRes.json();
-            reqData = reqJson.data;
-            state.requirements = reqData;
+            const fetchedReq = reqJson.data || {};
+            if (Object.keys(fetchedReq).length > 0) {
+                state.requirements = { ...(state.requirements || {}), ...fetchedReq };
+            } else if (!state.requirements) {
+                state.requirements = {};
+            }
+            reqData = state.requirements;
+            if (reqData.localDirectors == null && reqData.localDirectorsCount != null) reqData.localDirectors = reqData.localDirectorsCount;
+            if (reqData.foreignDirectors == null && reqData.foreignDirectorsCount != null) reqData.foreignDirectors = reqData.foreignDirectorsCount;
+            if (reqData.individualShareholders == null && reqData.individualShareholdersCount != null) reqData.individualShareholders = reqData.individualShareholdersCount;
+            if (reqData.corporateShareholders == null && reqData.corporateShareholdersCount != null) reqData.corporateShareholders = reqData.corporateShareholdersCount;
             if (window.updateClientHeaderUI) window.updateClientHeaderUI();
         }
     } catch (e) {

@@ -964,10 +964,16 @@ app.get('/api/admin/applications/:id', (req, res) => {
 // GET /api/clients/:id/services → get client and all their services
 app.get('/api/clients/:id/services', (req, res) => {
     const db = getDb();
-    const client = db.clients.find(c => c.clientId === req.params.id);
+    const id = req.params.id;
+    const matchedUser = (db.users || []).find(u => u.id === id);
+    const client = (db.clients || []).find(c =>
+        c.clientId === id ||
+        c.id === id ||
+        (matchedUser && c.email && matchedUser.email && c.email.toLowerCase() === matchedUser.email.toLowerCase())
+    );
     if (!client) return res.status(404).json({ error: 'Client not found' });
-    
-    const clientServices = db.services.filter(s => s.clientId === req.params.id);
+
+    const clientServices = (db.services || []).filter(s => s.clientId === client.clientId || s.clientId === id);
     res.json({ client, services: clientServices });
 });
 
@@ -975,27 +981,52 @@ app.get('/api/clients/:id/services', (req, res) => {
 app.get('/api/clients/:id/company', (req, res) => {
     const db = getDb();
     const id = req.params.id;
-    let client = (db.clients || []).find(c => c.clientId === id || c.id === id || c.email === id);
+    const reqEmail = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
+    const matchedUser = (db.users || []).find(u => u.id === id) || (reqEmail ? (db.users || []).find(u => u.email && u.email.toLowerCase() === reqEmail) : null);
+    const userEmail = (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : reqEmail);
+
+    let client = (db.clients || []).find(c =>
+        c.clientId === id ||
+        c.id === id ||
+        (userEmail && c.email && c.email.toLowerCase() === userEmail)
+    );
     if (!client && db.credentials) {
-        const cred = db.credentials.find(cr => cr.clientId === id || cr.id === id);
+        const cred = db.credentials.find(cr => cr.clientId === id || cr.id === id || (userEmail && cr.email && cr.email.toLowerCase() === userEmail));
         if (cred) {
-            client = (db.clients || []).find(c => c.clientId === cred.clientId || c.email === cred.email);
+            client = (db.clients || []).find(c => c.clientId === cred.clientId || (c.email && cred.email && c.email.toLowerCase() === cred.email.toLowerCase()));
         }
     }
-    if (!client && db.clients && db.clients.length > 0) {
-        client = db.clients[0];
-    }
-    if (!client) return res.status(404).json({ error: 'Client not found' });
-    
-    let details = client.details || client.excelData;
-    if (!details && db.excelDataMap && db.excelDataMap[client.clientId]) {
+
+    const reqDoc = (db.requirements || []).find(r =>
+        r.userId === id ||
+        (matchedUser && r.userId === matchedUser.id) ||
+        (userEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === userEmail)
+    );
+    if (!client && !matchedUser && !reqDoc) return res.status(404).json({ error: 'Client not found' });
+
+    const reqData = (reqDoc && reqDoc.data) || {};
+    let details = (reqData && Object.keys(reqData).length > 0 ? reqData : null) || (client && (client.details || client.excelData)) || {};
+    if ((!details || Object.keys(details).length === 0) && client && db.excelDataMap && db.excelDataMap[client.clientId]) {
         details = db.excelDataMap[client.clientId];
     }
-    
+
+    const contactName = reqData.contact
+        ? [reqData.contact.firstName, reqData.contact.lastName].filter(Boolean).join(' ').trim()
+        : '';
+    const userFullName = matchedUser
+        ? [matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ').trim()
+        : '';
+    const resolvedName = userFullName || contactName || (client && client.name) || '';
+    const resolvedCompany = (reqData.companyName && String(reqData.companyName).trim())
+        || (Array.isArray(reqData.names) && reqData.names[0])
+        || (client && (client.companyName || client.company))
+        || 'Pending Company Registration';
+
     res.json({
-        companyName: client.companyName || client.company || client.name,
-        name: client.name,
-        email: client.email,
+        serviceId: reqDoc ? reqDoc.id : undefined,
+        companyName: resolvedCompany,
+        name: resolvedName,
+        email: (matchedUser && matchedUser.email) || (client && client.email) || reqEmail,
         details: details || {}
     });
 });
@@ -1299,9 +1330,22 @@ app.delete('/api/blogs/:id', (req, res) => {
 app.get('/api/notifications', (req, res) => {
     const db = getDb();
     const clientId = req.query.clientId;
+    const email = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
+    const role = req.query.role ? String(req.query.role).trim().toLowerCase() : '';
     let filtered = db.notifications || [];
-    if (clientId) {
-        filtered = filtered.filter(n => n.clientId === 'all' || n.clientId === clientId);
+    if (role === 'admin') {
+        filtered = filtered.filter(n => n.clientId === 'admin' || n.clientId === 'all' || n.targetRole === 'admin');
+    } else if (clientId) {
+        const matchedUser = (db.users || []).find(u => u.id === clientId || (email && u.email && u.email.toLowerCase() === email));
+        const userEmail = (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : email);
+        const matchedClient = (db.clients || []).find(c => c.clientId === clientId || (userEmail && c.email && c.email.toLowerCase() === userEmail));
+        const allowedIds = new Set([clientId, 'all']);
+        if (matchedUser?.id) allowedIds.add(matchedUser.id);
+        if (matchedClient?.clientId) allowedIds.add(matchedClient.clientId);
+        filtered = filtered.filter(n =>
+            allowedIds.has(n.clientId) ||
+            (userEmail && n.clientEmail && String(n.clientEmail).trim().toLowerCase() === userEmail)
+        );
     }
     res.json(filtered);
 });
@@ -1309,9 +1353,10 @@ app.get('/api/notifications', (req, res) => {
 app.post('/api/notifications/read', (req, res) => {
     const db = getDb();
     const { notifId, clientId } = req.body;
-    const index = db.notifications.findIndex(n => n.id === notifId);
+    const index = (db.notifications || []).findIndex(n => n.id === notifId);
     if (index !== -1) {
-        if (!db.notifications[index].readBy.includes(clientId)) {
+        if (!Array.isArray(db.notifications[index].readBy)) db.notifications[index].readBy = [];
+        if (clientId && !db.notifications[index].readBy.includes(clientId)) {
             db.notifications[index].readBy.push(clientId);
             saveDb(db);
         }
@@ -1319,6 +1364,23 @@ app.post('/api/notifications/read', (req, res) => {
     } else {
         res.status(404).json({ error: 'Notification not found' });
     }
+});
+
+app.post('/api/notifications/read-all', (req, res) => {
+    const db = getDb();
+    const clientId = req.query.clientId || req.body?.clientId || '';
+    if (clientId && Array.isArray(db.notifications)) {
+        let changed = false;
+        db.notifications.forEach(n => {
+            if (!Array.isArray(n.readBy)) n.readBy = [];
+            if (!n.readBy.includes(clientId)) {
+                n.readBy.push(clientId);
+                changed = true;
+            }
+        });
+        if (changed) saveDb(db);
+    }
+    res.json({ success: true });
 });
 
 // GET /api/clients/:id/invoices
@@ -1413,10 +1475,10 @@ app.post('/api/requirements/pay', (req, res) => {
     console.log(`- Proposed Name 1: ${data.names?.[0] || 'N/A'}`);
     console.log(`- Proposed Name 2: ${data.names?.[1] || 'N/A'}`);
     console.log(`- Primary Activity: ${data.activities?.primary || 'N/A'}`);
-    console.log(`- Registered Office: ${data.office?.useService ? 'Globalisor Premium CBD Address' : (data.office?.address || 'Own Address')}`);
+    console.log(`- Registered Office: ${data.office?.useService ? 'Registered Office Address (#16-04, International Plaza, 10 Anson Road, Singapore 079903)' : (data.office?.address || 'Own Address')}`);
     
     const selectedServices = [];
-    if (data.office?.useService) selectedServices.push('Registered Office Address ($480/yr)');
+    if (data.office?.useService) selectedServices.push('Registered Office Address (#16-04, International Plaza, 10 Anson Road, Singapore 079903)');
     if (data.secretary?.required) selectedServices.push('Corporate Secretary Service ($720/yr)');
     if (data.addons?.bankIntro) selectedServices.push('Bank Account Introduction ($350)');
     if (data.addons?.statCompliance) selectedServices.push('Statutory & Compliance ($480/yr)');
@@ -1448,7 +1510,12 @@ app.get('/api/requirements', (req, res) => {
         userId = 'usr-' + userId;
     }
 
-    let requirement = (db.requirements || []).find(r => r.userId === userId);
+    const qEmail = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
+    const matchedUser = (db.users || []).find(u => u.id === userId);
+    const resolvedEmail = qEmail || (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : '');
+
+    let requirement = (db.requirements || []).find(r => r.userId === userId)
+        || (resolvedEmail ? (db.requirements || []).find(r => r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === resolvedEmail) : null);
     if (!requirement) {
         requirement = {
             id: 'SRV-' + (5000 + (db.services || []).length + 1),
@@ -1486,7 +1553,12 @@ app.post('/api/requirements', (req, res) => {
         userId = 'usr-' + userId;
     }
 
-    let requirement = (db.requirements || []).find(r => r.userId === userId);
+    const qEmail = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
+    const matchedUser = (db.users || []).find(u => u.id === userId);
+    const resolvedEmail = qEmail || (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : '');
+
+    let requirement = (db.requirements || []).find(r => r.userId === userId)
+        || (resolvedEmail ? (db.requirements || []).find(r => r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === resolvedEmail) : null);
     if (!requirement) {
         requirement = {
             id: 'SRV-' + (5000 + (db.services || []).length + 1),
@@ -1527,7 +1599,12 @@ app.post('/api/requirements/submit', (req, res) => {
         userId = 'usr-' + userId;
     }
 
-    let requirement = (db.requirements || []).find(r => r.userId === userId);
+    const qEmail = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
+    const matchedUser = (db.users || []).find(u => u.id === userId);
+    const resolvedEmail = qEmail || (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : '');
+
+    let requirement = (db.requirements || []).find(r => r.userId === userId)
+        || (resolvedEmail ? (db.requirements || []).find(r => r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === resolvedEmail) : null);
     if (!requirement) {
         return res.status(400).json({ message: 'No requirement found to submit' });
     }
@@ -1677,16 +1754,17 @@ app.post('/api/requirements/public/submit', (req, res) => {
         db.requirements.push(requirement);
     }
 
-    // Ensure service record exists
+    // Ensure service record exists & stay synced with latest company name
     if (!db.services) db.services = [];
     let service = db.services.find(s => s.clientId === client.clientId && s.serviceId === requirement.id);
+    const submittedCompanyName = data.companyName || data.names?.[0] || 'Unknown';
     if (!service) {
         service = {
             serviceId: requirement.id,
             clientId: client.clientId,
             serviceType: data.companyType || 'Incorporation',
             status: 'In Progress',
-            companyName: data.names?.[0] || 'Unknown',
+            companyName: submittedCompanyName,
             assignedStaff: 'Sarah Lim',
             priority: 'Normal',
             kycStatus: 'Pending',
@@ -1695,7 +1773,40 @@ app.post('/api/requirements/public/submit', (req, res) => {
             timestamp: Date.now()
         };
         db.services.unshift(service);
+    } else {
+        service.companyName = submittedCompanyName;
+        service.timestamp = Date.now();
     }
+
+    // Create notifications for client and admin
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowTs}-incorp-client`,
+        clientId: user.id,
+        clientEmail: normalizedEmail,
+        title: `Application Received: ${submittedCompanyName}`,
+        message: `Your incorporation request (${requirement.id}) is received. Complete your Onboarding Journey next.`,
+        type: 'INCORPORATION_SUBMITTED',
+        relatedId: requirement.id,
+        link: '/client/portal.html?tab=onboarding',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+    db.notifications.unshift({
+        id: `notif-${nowTs}-incorp-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `New Incorporation: ${submittedCompanyName}`,
+        message: `${(firstName + ' ' + lastName).trim() || normalizedEmail} submitted incorporation request (${requirement.id}).`,
+        type: 'INCORPORATION_SUBMITTED',
+        relatedId: requirement.id,
+        link: '/admin/applications.html',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
 
     saveDb(db);
 
@@ -2363,6 +2474,57 @@ app.post('/api/onboarding/client/:clientId', (req, res) => {
     res.json(ob);
 });
 
+// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
+app.post('/api/onboarding/:id/submit', (req, res) => {
+    const db = getDb();
+    const { id } = req.params;
+    const body = req.body || {};
+    const ob = (db.onboarding || []).find(o => o.id === id);
+    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
+
+    ob.status = 'submitted';
+    ob.updatedAt = Date.now();
+    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
+    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
+
+    const reqData = body.requirements || {};
+    const kycData = body.kycFormData || {};
+    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
+    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
+
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-client`,
+        clientId: ob.clientId,
+        clientEmail: ob.clientEmail || '',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/client/portal.html?tab=onboarding',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/admin/onboarding.html',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+
+    saveDb(db);
+    res.json({ success: true, emailDispatched: true, onboarding: ob });
+});
+
 // Helper for step retrieval in mock server
 const getMockStep = (ob, stepKey) => {
     if (stepKey === 'rons' && !ob.stepRons) {
@@ -2381,6 +2543,10 @@ const getMockStep = (ob, stepKey) => {
         case 'corporate_rep': return ob.step6CorporateRep;
         case 'rons': return ob.stepRons;
         case 'final_declaration': return ob.step7FinalDeclaration;
+        case 'kyc_v2':
+            if (!ob.dynamicSteps) ob.dynamicSteps = {};
+            if (!ob.dynamicSteps.kyc_v2) ob.dynamicSteps.kyc_v2 = { key: 'kyc_v2', title: 'KYC V2', status: 'pending', data: {}, documents: [] };
+            return ob.dynamicSteps.kyc_v2;
         default: return null;
     }
 };
@@ -2388,16 +2554,16 @@ const getMockStep = (ob, stepKey) => {
 // Helper for progress calculation in mock server
 const calculateMockProgress = (ob) => {
     const statuses = [
-        ob.stepDocumentChecklist.status,
-        ob.step2DirectorDetails.status,
-        ob.stepShareCapital.status,
-        ob.stepShareholderDetails ? ob.stepShareholderDetails.status : 'pending',
-        ob.step3IndividualShareholder.status,
-        ob.step4CorporateShareholder.status,
-        ob.step5UBO.status,
-        ob.step6CorporateRep.status,
-        ob.stepRons ? ob.stepRons.status : 'pending',
-        ob.step7FinalDeclaration.status
+        ob.stepDocumentChecklist?.status || 'pending',
+        ob.step2DirectorDetails?.status || 'pending',
+        ob.stepShareCapital?.status || 'pending',
+        ob.stepShareholderDetails?.status || 'pending',
+        ob.step3IndividualShareholder?.status || 'pending',
+        ob.step4CorporateShareholder?.status || 'pending',
+        ob.step5UBO?.status || 'pending',
+        ob.step6CorporateRep?.status || 'pending',
+        ob.stepRons?.status || 'pending',
+        ob.step7FinalDeclaration?.status || 'pending'
     ];
     const approved = statuses.filter(s => s === 'approved').length;
     const submitted = statuses.filter(s => s === 'submitted' || s === 'under_review').length;
@@ -2477,6 +2643,57 @@ app.patch('/api/onboarding/:id/step/:stepKey', (req, res) => {
     res.json(ob);
 });
 
+// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
+app.post('/api/onboarding/:id/submit', (req, res) => {
+    const db = getDb();
+    const { id } = req.params;
+    const body = req.body || {};
+    const ob = (db.onboarding || []).find(o => o.id === id);
+    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
+
+    ob.status = 'submitted';
+    ob.updatedAt = Date.now();
+    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
+    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
+
+    const reqData = body.requirements || {};
+    const kycData = body.kycFormData || {};
+    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
+    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
+
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-client`,
+        clientId: ob.clientId,
+        clientEmail: ob.clientEmail || '',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/client/portal.html?tab=onboarding',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/admin/onboarding.html',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+
+    saveDb(db);
+    res.json({ success: true, emailDispatched: true, onboarding: ob });
+});
+
 // PATCH /api/onboarding/:id/step/:stepKey/review → admin/staff review of onboarding steps
 app.patch('/api/onboarding/:id/step/:stepKey/review', (req, res) => {
     const db = getDb();
@@ -2501,6 +2718,57 @@ app.patch('/api/onboarding/:id/step/:stepKey/review', (req, res) => {
 
     saveDb(db);
     res.json(ob);
+});
+
+// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
+app.post('/api/onboarding/:id/submit', (req, res) => {
+    const db = getDb();
+    const { id } = req.params;
+    const body = req.body || {};
+    const ob = (db.onboarding || []).find(o => o.id === id);
+    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
+
+    ob.status = 'submitted';
+    ob.updatedAt = Date.now();
+    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
+    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
+
+    const reqData = body.requirements || {};
+    const kycData = body.kycFormData || {};
+    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
+    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
+
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-client`,
+        clientId: ob.clientId,
+        clientEmail: ob.clientEmail || '',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/client/portal.html?tab=onboarding',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/admin/onboarding.html',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+
+    saveDb(db);
+    res.json({ success: true, emailDispatched: true, onboarding: ob });
 });
 
 // POST /api/onboarding/:id/activate → admin/staff portal activation
@@ -2533,6 +2801,57 @@ app.post('/api/onboarding/:id/activate', (req, res) => {
 
     saveDb(db);
     res.json(ob);
+});
+
+// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
+app.post('/api/onboarding/:id/submit', (req, res) => {
+    const db = getDb();
+    const { id } = req.params;
+    const body = req.body || {};
+    const ob = (db.onboarding || []).find(o => o.id === id);
+    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
+
+    ob.status = 'submitted';
+    ob.updatedAt = Date.now();
+    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
+    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
+
+    const reqData = body.requirements || {};
+    const kycData = body.kycFormData || {};
+    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
+    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
+
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-client`,
+        clientId: ob.clientId,
+        clientEmail: ob.clientEmail || '',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/client/portal.html?tab=onboarding',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+    db.notifications.unshift({
+        id: `notif-${nowTs}-sub-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `Onboarding Submitted: ${companyName}`,
+        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
+        type: 'ONBOARDING_SUBMITTED',
+        relatedId: ob.id,
+        link: '/admin/onboarding.html',
+        priority: 'Info',
+        timestamp: nowTs,
+        readBy: []
+    });
+
+    saveDb(db);
+    res.json({ success: true, emailDispatched: true, onboarding: ob });
 });
 
 // POST /api/onboarding/ocr-extract → simulate OCR extraction

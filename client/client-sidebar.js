@@ -79,33 +79,117 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        /* Sidebar Collapse System */
+        /* Sidebar Collapse & Desktop/Mobile Alignment Guard */
         @media (min-width: 1024px) {
-            body.sidebar-collapsed #left-sidebar {
-                width: 80px !important;
+            #client-mobile-header {
+                display: none !important;
+            }
+            .lg\\:pl-64 {
+                padding-left: 16rem !important;
+            }
+            #left-sidebar {
                 transform: translateX(0) !important;
             }
+            body.sidebar-collapsed #left-sidebar {
+                width: 84px !important;
+                transform: translateX(0) !important;
+                box-shadow: 4px 0 24px rgba(15, 23, 42, 0.04) !important;
+            }
             body.sidebar-collapsed .lg\\:pl-64 {
-                padding-left: 80px !important;
+                padding-left: 84px !important;
             }
             body.sidebar-collapsed #left-sidebar .sidebar-text {
                 display: none !important;
             }
-            body.sidebar-collapsed #left-sidebar a,
-            body.sidebar-collapsed #left-sidebar button {
+            body.sidebar-collapsed #left-sidebar #sidebar-brand-header {
+                padding: 18px 12px !important;
+                align-items: center !important;
                 justify-content: center !important;
-                padding-left: 0 !important;
-                padding-right: 0 !important;
+                gap: 12px !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-brand-row {
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 10px !important;
+                width: 100% !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-logo-group {
+                gap: 0 !important;
+                justify-content: center !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-desktop-toggle {
+                width: 36px !important;
+                height: 36px !important;
+                padding: 0 !important;
+                border-radius: 10px !important;
+                background: #f8fafc !important;
+                border: 1px solid #e2e8f0 !important;
+                color: #475569 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                margin: 0 auto !important;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-desktop-toggle:hover {
+                background: #eff6ff !important;
+                border-color: #bfdbfe !important;
+                color: #2563eb !important;
+            }
+            #sidebar-collapsed-company {
+                display: none !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-collapsed-company {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                width: 40px !important;
+                height: 40px !important;
+                border-radius: 12px !important;
+                background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+                color: #ffffff !important;
+                font-size: 12px !important;
+                font-weight: 800 !important;
+                letter-spacing: 0.03em !important;
+                box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+                margin: 0 auto !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-nav-list {
+                padding: 16px 12px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                gap: 8px !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-nav-list a:not(.hidden),
+            body.sidebar-collapsed #left-sidebar #sidebar-nav-list button:not(.hidden) {
+                width: 44px !important;
+                height: 44px !important;
+                justify-content: center !important;
+                align-items: center !important;
+                padding: 0 !important;
+                margin: 0 auto !important;
+                border-radius: 12px !important;
                 gap: 0 !important;
             }
-            body.sidebar-collapsed #left-sidebar .px-6 {
-                padding-left: 0 !important;
-                padding-right: 0 !important;
+            body.sidebar-collapsed #left-sidebar #sidebar-nav-list a.bg-blue-50,
+            body.sidebar-collapsed #left-sidebar #sidebar-nav-list button.bg-blue-50 {
+                box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14) !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-footer-bar {
+                padding: 14px 8px !important;
                 justify-content: center !important;
-                flex-direction: column !important;
-                gap: 12px !important;
-                padding-top: 24px !important;
-                padding-bottom: 24px !important;
+            }
+            #sidebar-footer-mini {
+                display: none !important;
+            }
+            body.sidebar-collapsed #left-sidebar #sidebar-footer-mini {
+                display: block !important;
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                color: #94a3b8 !important;
+                letter-spacing: 0.04em !important;
             }
         }
 
@@ -140,17 +224,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const auth = authString ? JSON.parse(authString) : { name: 'Client User' };
     const reqData = (window.state && window.state.requirements && window.state.requirements.excelData) ? window.state.requirements.excelData : ((window.state && window.state.requirements) || {});
     const proposedName = Array.isArray(reqData.names) && reqData.names[0] ? reqData.names[0] : (reqData.proposedCompanyName || '');
-    const companyName = reqData.companyName || proposedName || (window.state && window.state.user && window.state.user.companyName) || (window.state && window.state.companyName) || auth.companyName || 'My Company';
+    let incorpFallbackName = '';
+    try {
+        const incorpRaw = JSON.parse(localStorage.getItem('incorporate_latest_submission') || 'null');
+        const incorpEmail = ((incorpRaw && (incorpRaw.email || (incorpRaw.contact && incorpRaw.contact.email))) || '').trim().toLowerCase();
+        const curEmail = ((auth && auth.email) || '').trim().toLowerCase();
+        if (incorpRaw && incorpRaw.companyName && (!curEmail || !incorpEmail || incorpEmail === curEmail)) {
+            incorpFallbackName = String(incorpRaw.companyName).trim();
+        }
+    } catch (e) {}
+    const companyName = reqData.companyName || proposedName || (window.state && window.state.user && window.state.user.companyName) || (window.state && window.state.companyName) || auth.companyName || incorpFallbackName || 'Pending Company Registration';
     const uen = reqData.uen || (window.state && window.state.user && window.state.user.uen) || auth.uen || 'Pending';
-    const initials = companyName.split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'CO';
+    const registeredName = auth.name || [auth.firstName, auth.lastName].filter(Boolean).join(' ').trim() || 'Client User';
+    const initials = registeredName.split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'CL';
+    const coInitials = companyName.split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'CO';
 
     // 3. Inject Mobile Header & Sidebar
     const isMessagesPage = window.location.pathname.includes('messages.html');
 
     const mobileHeader = `
-        <header class="lg:hidden flex items-center justify-between px-6 py-4 bg-white/40 border-b border-white/60 sticky top-0 z-30 backdrop-blur-md">
+        <header id="client-mobile-header" class="lg:hidden flex items-center justify-between px-6 py-4 bg-white/40 border-b border-white/60 sticky top-0 z-30 backdrop-blur-md">
             <div class="flex items-center gap-2 cursor-pointer" onclick="window.location.href='portal.html'">
-                <span class="font-outfit font-black text-slate-900 text-lg uppercase tracking-wider">Globalisor</span>
+                <span class="font-outfit font-black text-slate-900 text-lg uppercase tracking-wider">SmartCosec</span>
             </div>
             <button onclick="toggleMobileSidebar()" class="p-2 text-slate-600 hover:bg-slate-100/50 rounded-xl transition-colors">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -182,62 +277,65 @@ document.addEventListener('DOMContentLoaded', () => {
         'onboarding': `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-slate-400 group-hover:text-slate-900 transition-colors flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 14h6"/><path d="M9 18h6"/><path d="M12 10h.01"/></svg>`
     };
 
-    const getLinkHtml = (tabId, icon, label, badgeCount, badgeId) => {
+    const getLinkHtml = (tabId, icon, label, badgeCount, badgeId, isHidden = false) => {
         const svgIcon = SIDEBAR_SVGS[tabId] || '';
         const badgeIdAttr = badgeId ? `id="${badgeId}"` : '';
         const badgeHtml = (badgeCount || badgeId) ? `<span ${badgeIdAttr} class="ml-auto px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white leading-none ${badgeCount ? '' : 'hidden'}">${badgeCount || 0}</span>` : '';
+        const hiddenClass = isHidden ? ' hidden' : '';
+        const hiddenStyle = isHidden ? ' style="display:none;"' : '';
         if (tabId === 'messages') {
-            return `<a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-slate-600" id="nav-messages" title="${label}">
+            return `<a href="messages.html" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-slate-600${hiddenClass}"${hiddenStyle} id="nav-messages" title="${label}">
                 ${svgIcon} <span class="sidebar-text">${label}</span> ${badgeHtml}
             </a>`;
         }
         if (isMessagesPage) {
-            return `<a href="portal.html?tab=${tabId}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-slate-600" id="nav-${tabId}" title="${label}">
+            return `<a href="portal.html?tab=${tabId}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-slate-600${hiddenClass}"${hiddenStyle} id="nav-${tabId}" title="${label}">
                 ${svgIcon} <span class="sidebar-text">${label}</span> ${badgeHtml}
             </a>`;
         } else {
-            return `<button onclick="switchTab('${tabId}'); if(window.innerWidth < 1024) toggleMobileSidebar();" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-left text-slate-600" id="nav-${tabId}" title="${label}">
+            return `<button onclick="switchTab('${tabId}'); if(window.innerWidth < 1024) toggleMobileSidebar();" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-100 hover:text-slate-900 transition-colors group font-semibold text-sm text-left text-slate-600${hiddenClass}"${hiddenStyle} id="nav-${tabId}" title="${label}">
                 ${svgIcon} <span class="sidebar-text">${label}</span> ${badgeHtml}
             </button>`;
         }
     };
 
+    const isInitiallyActivated = Boolean(window.state && window.state.portalActivated === true);
+    const hideOther = !isInitiallyActivated && !isMessagesPage;
     let sidebarNavLinks = `
-        ${getLinkHtml('home', 'home', 'Dashboard')}
-        ${getLinkHtml('profile', 'profile', 'Company Profile')}
-        ${getLinkHtml('compliance', 'compliance', 'Compliance')}
-        ${getLinkHtml('messages', 'messages', 'Messages & Chat', null, 'client-messages-unread-badge')}
-    `;
-    if (isNewClient) {
-        sidebarNavLinks += getLinkHtml('onboarding', 'onboarding', 'Onboarding');
-    }
-    sidebarNavLinks += `
-        ${getLinkHtml('documents', 'documents', 'Documents')}
-        ${getLinkHtml('directors', 'directors', 'Directors & Shareholders')}
-        ${getLinkHtml('tasks', 'tasks', 'Tasks', null, 'client-tasks-badge')}
-        ${getLinkHtml('billing', 'billing', 'Billing & Invoices')}
-        ${getLinkHtml('blogs', 'blogs', 'Blogs')}
-        ${getLinkHtml('settings', 'settings', 'Settings')}
+        ${getLinkHtml('home', 'home', 'Dashboard', null, null, hideOther)}
+        ${getLinkHtml('profile', 'profile', 'Company Profile', null, null, hideOther)}
+        ${getLinkHtml('compliance', 'compliance', 'Compliance', null, null, hideOther)}
+        ${getLinkHtml('messages', 'messages', 'Messages & Chat', null, 'client-messages-unread-badge', hideOther)}
+        ${getLinkHtml('onboarding', 'onboarding', 'Onboarding', null, null, false)}
+        ${getLinkHtml('documents', 'documents', 'Documents', null, null, hideOther)}
+        ${getLinkHtml('directors', 'directors', 'Directors & Shareholders', null, null, hideOther)}
+        ${getLinkHtml('tasks', 'tasks', 'Tasks', null, 'client-tasks-badge', hideOther)}
+        ${getLinkHtml('billing', 'billing', 'Billing & Invoices', null, null, hideOther)}
+        ${getLinkHtml('blogs', 'blogs', 'Blogs', null, null, hideOther)}
+        ${getLinkHtml('settings', 'settings', 'Settings', null, null, hideOther)}
     `;
 
     const sidebar = `
         <div id="sidebar-overlay" onclick="toggleMobileSidebar()" class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden hidden"></div>
         <aside id="left-sidebar" class="fixed inset-y-0 left-0 z-50 w-64 bg-white text-slate-700 flex flex-col border-r border-slate-200 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out">
-            <div class="px-6 py-6 border-b border-slate-100 flex flex-col gap-4">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <div class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-md">G</div>
+            <div id="sidebar-brand-header" class="px-6 py-6 border-b border-slate-100 flex flex-col gap-4">
+                <div id="sidebar-brand-row" class="flex items-center justify-between">
+                    <div id="sidebar-logo-group" class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-md shrink-0">S</div>
                         <div class="sidebar-text">
-                            <h1 class="font-outfit font-black text-slate-900 text-base leading-none uppercase tracking-wider">Globalisor</h1>
+                            <h1 class="font-outfit font-black text-slate-900 text-base leading-none uppercase tracking-wider">SmartCosec</h1>
                             <span class="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Client Portal</span>
                         </div>
                     </div>
-                    <button onclick="toggleDesktopSidebar()" class="hidden lg:flex p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-900 transition-colors" title="Hide Menu Bar">
+                    <button id="sidebar-desktop-toggle" onclick="toggleDesktopSidebar()" class="hidden lg:flex p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-900 transition-colors shrink-0 cursor-pointer" title="Toggle Menu Bar">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                         </svg>
                     </button>
                 </div>
+
+                <!-- Compact Company Initials Pill when collapsed -->
+                <div id="sidebar-collapsed-company" title="${companyName} (UEN: ${uen})">${coInitials}</div>
 
                 <!-- Blue Client Company Card Above Dashboard -->
                 <div class="p-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl text-white shadow-md flex items-center gap-3 sidebar-text">
@@ -251,14 +349,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </div>
 
-            <div class="flex-1 px-4 py-4 overflow-y-auto space-y-1">
+            <div id="sidebar-nav-list" class="flex-1 px-4 py-4 overflow-y-auto space-y-1">
                 ${sidebarNavLinks}
 
                 <!-- Need Help Card -->
                 <div class="mt-6 p-4 bg-blue-50/60 border border-blue-100/80 rounded-2xl space-y-2 sidebar-text">
                     <h4 class="font-extrabold text-slate-900 text-xs">Need help?</h4>
                     <p class="text-[11px] text-slate-500 leading-relaxed">Our support team is here to help you.</p>
-                    <a href="mailto:support@globalisor.com" class="w-full mt-2 py-2 px-3 bg-white border border-blue-200 text-blue-600 rounded-xl font-bold text-xs flex items-center justify-between hover:bg-blue-50 transition-all shadow-sm">
+                    <a href="mailto:info@smartcosec.com" class="w-full mt-2 py-2 px-3 bg-white border border-blue-200 text-blue-600 rounded-xl font-bold text-xs flex items-center justify-between hover:bg-blue-50 transition-all shadow-sm">
                         <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Contact Support</span>
                         <span>→</span>
                     </a>
@@ -266,8 +364,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             </div>
 
-            <div class="p-4 border-t border-slate-100 flex items-center justify-center">
-                <span class="text-[10px] text-slate-400 font-medium sidebar-text">© 2026 Globalisor</span>
+            <div id="sidebar-footer-bar" class="p-4 border-t border-slate-100 flex items-center justify-center">
+                <span class="text-[10px] text-slate-400 font-medium sidebar-text">© 2026 SmartCosec</span>
+                <span id="sidebar-footer-mini" title="© 2026 SmartCosec">© '26</span>
             </div>
         </aside>
     `;
@@ -307,9 +406,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             <!-- Profile Info -->
             <div class="flex items-center gap-3 pl-4 border-l border-slate-200">
-                <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">${initials}</div>
+                <div id="user-avatar" class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">${initials}</div>
                 <div class="flex flex-col leading-none">
-                    <span id="user-name" class="text-xs font-semibold text-slate-900 max-w-[150px] truncate">${auth.name || 'Client User'}</span>
+                    <span id="user-name" class="text-xs font-semibold text-slate-900 max-w-[150px] truncate">${registeredName}</span>
                     <button onclick="logout()" class="text-[10px] text-red-500 font-bold hover:underline text-left mt-0.5 border-0 bg-transparent cursor-pointer">Logout</button>
                 </div>
             </div>
