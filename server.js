@@ -868,97 +868,236 @@ app.get('/api/dashboard', (req, res) => {
     });
 });
 
+const buildMergedApplications = (db) => {
+    const out = [];
+    const seenKeys = new Set();
+
+    (db.requirements || []).forEach(r => {
+        const d = r.data || {};
+        const co = (d.companyName && String(d.companyName).trim()) || (Array.isArray(d.names) && d.names[0]) || d.proposedCompanyName || '';
+        if (!co && !d.contact?.email) return;
+        const srv = (db.services || []).find(s => s.serviceId === r.id && (!co || s.companyName === co))
+            || (db.services || []).find(s => s.serviceId === r.id);
+        const usr = (db.users || []).find(u => u.id === r.userId || (d.contact?.email && u.email && u.email.toLowerCase() === String(d.contact.email).toLowerCase()));
+        const c = d.contact || {};
+        const clientName = [c.firstName, c.lastName].filter(Boolean).join(' ').trim()
+            || (usr ? [usr.firstName, usr.lastName].filter(Boolean).join(' ').trim() : '')
+            || 'Applicant';
+        const appId = r.id || ('SRV-' + (r.createdAt || Date.now()));
+        const uniqKey = `${appId}::${r.userId || ''}::${co}`;
+        if (seenKeys.has(uniqKey)) return;
+        seenKeys.add(uniqKey);
+
+        out.push({
+            id: appId,
+            rawId: appId,
+            userId: r.userId,
+            business: co || 'Proposed Singapore Company',
+            client: clientName,
+            clientId: r.userId || (srv && srv.clientId) || '',
+            clientFirstName: c.firstName || (usr && usr.firstName) || '',
+            clientLastName: c.lastName || (usr && usr.lastName) || '',
+            clientEmail: c.email || (usr && usr.email) || '',
+            clientPhone: c.phone || '',
+            staff: (usr && usr.assignedStaffName) || (srv && srv.assignedStaff) || 'Unassigned',
+            assignedStaffName: (usr && usr.assignedStaffName) || (srv && srv.assignedStaff) || 'Unassigned',
+            status: r.status || 'under review',
+            priority: (srv && srv.priority) || 'Normal',
+            date: new Date(r.updatedAt || r.createdAt || Date.now()).toISOString().split('T')[0],
+            timestamp: r.updatedAt || r.createdAt || Date.now(),
+            applicationType: 'INCORPORATION',
+            isMigrated: false,
+            data: {
+                ...d,
+                names: Array.isArray(d.names) && d.names.length > 0 ? d.names : (co ? [co] : [])
+            }
+        });
+    });
+
+    (db.applications || []).forEach(a => {
+        const key = `${a.id || a.rawId}::${a.clientId || ''}::${a.business || ''}`;
+        if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            out.push({ ...a, timestamp: a.timestamp || 0 });
+        }
+    });
+
+    out.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    return out;
+};
+
 // GET /api/applications/counts → return application status counts for tabs
 app.get('/api/applications/counts', (req, res) => {
     const db = getDb();
-    const apps = (db.applications || []).filter(a => {
-        const s = (a.status || 'pending').toLowerCase();
-        return !s.includes('approved') && !s.includes('completed');
-    });
+    const allApps = buildMergedApplications(db);
     let pending = 0;
     let rejected = 0;
-    apps.forEach(a => {
+    allApps.forEach(a => {
         const s = (a.status || 'pending').toLowerCase();
+        if (s.includes('approved') || s.includes('completed')) return;
         if (s.includes('rejected') || s.includes('revision')) rejected++;
         else pending++;
     });
-    res.json({ pending, rejected, all: apps.length });
+    res.json({ pending, rejected, all: allApps.length });
 });
 
-// GET /api/applications → return list of applications for admin applications portal
+// GET /api/applications → return merged list of incorporation applications for admin portal
 app.get('/api/applications', (req, res) => {
     const db = getDb();
-    if (!db.applications) {
-        db.applications = [
-            {
-                id: 'APP-101',
-                rawId: 'APP-101',
-                business: 'Alpha Tech Solutions Pte. Ltd.',
-                client: 'John Doe',
-                clientId: 'C-1001',
-                clientFirstName: 'John',
-                clientLastName: 'Doe',
-                clientEmail: 'john.doe@alphatech.sg',
-                clientPhone: '+65 9123 4567',
-                assignedStaffName: 'Sarah Lim',
-                status: 'pending_review',
-                priority: 'High',
-                data: {
-                    names: ['Alpha Tech Solutions Pte. Ltd.', 'Alpha Cloud Systems Pte. Ltd.'],
-                    nameChecks: {
-                        'names[0]': { status: 'available' },
-                        'names[1]': { status: 'similar' }
-                    },
-                    primaryActivity: '62011 - Development of software & digital media',
-                    secondaryActivity: '62021 - Information technology consultancy',
-                    shareCapital: 'SGD 100,000',
-                    totalShares: '100,000',
-                    fye: '31 December',
-                    officers: [
-                        { name: 'John Doe', role: 'Director & Shareholder', nationality: 'Singaporean', passport: 'S9876543A', shares: '100%' }
-                    ]
-                }
-            },
-            {
-                id: 'APP-102',
-                rawId: 'APP-102',
-                business: 'SG Trading & Consulting Pte. Ltd.',
-                client: 'Jane Smith',
-                clientId: 'C-1002',
-                clientFirstName: 'Jane',
-                clientLastName: 'Smith',
-                clientEmail: 'jane.smith@sgtrading.com',
-                clientPhone: '+65 8234 5678',
-                assignedStaffName: 'Unassigned',
-                status: 'pending_review',
-                priority: 'Normal',
-                data: {
-                    names: ['SG Trading & Consulting Pte. Ltd.'],
-                    nameChecks: {
-                        'names[0]': { status: 'available' }
-                    },
-                    primaryActivity: '46900 - General wholesale trade',
-                    secondaryActivity: '70201 - Management consultancy services',
-                    shareCapital: 'SGD 50,000',
-                    totalShares: '50,000',
-                    fye: '31 December',
-                    officers: [
-                        { name: 'Jane Smith', role: 'Director & Shareholder', nationality: 'British', passport: 'GB9876541', shares: '100%' }
-                    ]
-                }
-            }
-        ];
-        saveDb(db);
+    let apps = buildMergedApplications(db);
+    const tab = String(req.query.tab || '').toLowerCase();
+    if (tab === 'pending') {
+        apps = apps.filter(a => {
+            const s = (a.status || 'pending').toLowerCase();
+            return !s.includes('approved') && !s.includes('completed') && !s.includes('rejected') && !s.includes('revision');
+        });
+    } else if (tab === 'rejected') {
+        apps = apps.filter(a => {
+            const s = (a.status || 'pending').toLowerCase();
+            return s.includes('rejected') || s.includes('revision');
+        });
     }
-    res.json(db.applications);
+    res.json(apps);
+});
+
+app.get('/api/applications/all', (req, res) => {
+    const db = getDb();
+    res.json(buildMergedApplications(db));
+});
+
+app.get('/api/applications/:id', (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const found = buildMergedApplications(db).find(a =>
+        String(a.id) === rawId || String(a.rawId) === rawId || String(a.id) === srvId
+    );
+    if (!found) return res.status(404).json({ error: 'Application not found' });
+    res.json(found);
 });
 
 // GET /api/admin/applications/:id → return detailed application record
 app.get('/api/admin/applications/:id', (req, res) => {
     const db = getDb();
-    const appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === String(req.params.id));
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    let appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (!appRecord) {
+        const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+        const srv = (db.services || []).find(s => s.serviceId === rawId || s.serviceId === srvId);
+        if (reqDoc || srv) {
+            const d = (reqDoc && reqDoc.data) || {};
+            const c = d.contact || {};
+            const matchedUser = reqDoc && (db.users || []).find(u => u.id === reqDoc.userId);
+            const fullName = [c.firstName, c.lastName].filter(Boolean).join(' ').trim()
+                || (matchedUser ? [matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ').trim() : '')
+                || 'Client';
+            appRecord = {
+                id: rawId,
+                rawId: reqDoc ? reqDoc.id : srv.serviceId,
+                business: d.companyName || (Array.isArray(d.names) && d.names[0]) || (srv && srv.companyName) || 'N/A',
+                client: fullName,
+                clientId: reqDoc ? reqDoc.userId : (srv ? srv.clientId : ''),
+                clientFirstName: c.firstName || (matchedUser && matchedUser.firstName) || '',
+                clientLastName: c.lastName || (matchedUser && matchedUser.lastName) || '',
+                clientEmail: c.email || (matchedUser && matchedUser.email) || '',
+                clientPhone: c.phone || '',
+                assignedStaffName: (srv && srv.assignedStaff) || 'Unassigned',
+                status: (reqDoc && reqDoc.status) || (srv && srv.status) || 'under review',
+                priority: (srv && srv.priority) || 'Normal',
+                data: d
+            };
+        }
+    }
     if (!appRecord) return res.status(404).json({ error: 'Application not found' });
     res.json(appRecord);
+});
+
+// POST /api/admin/applications/:id/approve → approve incorporation & enable client portal login for onboarding
+app.post('/api/admin/applications/:id/approve', (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const body = req.body || {};
+
+    const appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (appRecord) {
+        appRecord.status = 'approved';
+        if (body.staffName) appRecord.assignedStaffName = body.staffName;
+        if (body.priority) appRecord.priority = body.priority;
+        appRecord.reviewedAt = Date.now();
+    }
+
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    if (reqDoc) {
+        reqDoc.status = 'approved';
+        reqDoc.updatedAt = Date.now();
+    }
+
+    const srv = (db.services || []).find(s => s.serviceId === rawId || s.serviceId === srvId);
+    if (srv) {
+        srv.status = 'approved';
+        if (body.staffName) srv.assignedStaff = body.staffName;
+        if (body.priority) srv.priority = body.priority;
+        srv.timestamp = Date.now();
+    }
+
+    const userId = (reqDoc && reqDoc.userId) || (appRecord && appRecord.clientId) || '';
+    const clientEmail = (reqDoc && reqDoc.data?.contact?.email) || (appRecord && appRecord.clientEmail) || '';
+    const matchedUser = (db.users || []).find(u => (userId && u.id === userId) || (clientEmail && u.email && u.email.toLowerCase() === clientEmail.toLowerCase()));
+    if (matchedUser) {
+        matchedUser.status = 'ACTIVE';
+        if (body.staffId) matchedUser.assignedStaffId = body.staffId;
+        if (body.staffName) matchedUser.assignedStaffName = body.staffName;
+    }
+
+    if (matchedUser || clientEmail) {
+        const companyName = (reqDoc && (reqDoc.data?.companyName || reqDoc.data?.names?.[0])) || (srv && srv.companyName) || (appRecord && appRecord.business) || 'Company';
+        if (!db.notifications) db.notifications = [];
+        const ts = Date.now();
+        db.notifications.unshift({
+            id: `notif-${ts}-app-approved`,
+            clientId: matchedUser ? matchedUser.id : userId,
+            clientEmail: clientEmail.toLowerCase(),
+            title: `Application Approved: ${companyName}`,
+            message: `Your incorporation enquiry has been approved. Please complete your Onboarding Journey in the Client Portal.`,
+            type: 'APPLICATION_APPROVED',
+            relatedId: rawId,
+            link: '/client/portal.html?tab=onboarding',
+            priority: 'Info',
+            timestamp: ts,
+            readBy: []
+        });
+    }
+
+    saveDb(db);
+    res.json({ success: true, status: 'approved', applicationId: rawId });
+});
+
+// POST /api/admin/applications/:id/reject → reject/return application with reason
+app.post('/api/admin/applications/:id/reject', (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const body = req.body || {};
+
+    const appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (appRecord) {
+        appRecord.status = 'rejected';
+        appRecord.rejectionReason = body.reason || body.notes || '';
+    }
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    if (reqDoc) {
+        reqDoc.status = 'rejected';
+        reqDoc.updatedAt = Date.now();
+    }
+    const srv = (db.services || []).find(s => s.serviceId === rawId || s.serviceId === srvId);
+    if (srv) {
+        srv.status = 'rejected';
+        srv.timestamp = Date.now();
+    }
+    saveDb(db);
+    res.json({ success: true, status: 'rejected', applicationId: rawId });
 });
 
 // GET /api/clients/:id/services → get client and all their services
@@ -1176,31 +1315,49 @@ app.patch('/api/services/:id', (req, res) => {
     }
 });
 
-// GET /api/applications → get all services with client details for detailed table
-app.get('/api/applications', (req, res) => {
+// POST /api/admin/applications/:id/name-check → save ACRA name check status
+app.post('/api/admin/applications/:id/name-check', (req, res) => {
     const db = getDb();
-    let apps = db.services.map(s => {
-        const client = db.clients.find(c => c.clientId === s.clientId);
-        const isMigrated = (s.serviceId && s.serviceId.startsWith('SRV-')) || (s.clientId && /^C-(?:19|20|T)/i.test(s.clientId)) || !!s.uen;
-        return { 
-            id: s.serviceId.replace('SRV-', 'APP-'),
-            business: s.companyName || 'N/A',
-            client: client ? client.name : 'Unknown',
-            staff: s.assignedStaff || 'Sarah Lim',
-            status: s.status || 'pending',
-            priority: s.priority || 'Normal',
-            deadline: s.deadline || 'N/A',
-            kyc: s.kycStatus || 'Approved',
-            docs: s.docsStatus?.pending > 0 ? `${s.docsStatus.pending} Docs Pending` : 'All Docs OK',
-            date: s.date,
-            isMigrated: isMigrated,
-            applicationType: isMigrated ? 'MIGRATED_CLIENT' : 'INCORPORATION'
-        };
-    });
-    if (req.query.includeMigrated !== 'true' && req.query.tab !== 'migrated') {
-        apps = apps.filter(a => !a.isMigrated);
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const { nameKey, name, status, notes } = req.body || {};
+
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    if (reqDoc) {
+        if (!reqDoc.data) reqDoc.data = {};
+        if (!reqDoc.data.nameChecks) reqDoc.data.nameChecks = {};
+        reqDoc.data.nameChecks[nameKey || name || 'names[0]'] = { status: status || 'available', notes: notes || '', checkedAt: Date.now() };
+        reqDoc.updatedAt = Date.now();
     }
-    res.json(apps);
+    const appRec = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (appRec) {
+        if (!appRec.data) appRec.data = {};
+        if (!appRec.data.nameChecks) appRec.data.nameChecks = {};
+        appRec.data.nameChecks[nameKey || name || 'names[0]'] = { status: status || 'available', notes: notes || '', checkedAt: Date.now() };
+    }
+    saveDb(db);
+    res.json({ success: true });
+});
+
+// POST /api/admin/applications/:id/resend-approval-email → log/simulate approval email resend
+app.post('/api/admin/applications/:id/resend-approval-email', (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const appRec = buildMergedApplications(db).find(a => String(a.id) === rawId || String(a.rawId) === rawId);
+    if (!appRec) return res.status(404).json({ error: 'Application not found' });
+    if (!db.emailLogs) db.emailLogs = [];
+    db.emailLogs.unshift({
+        id: `EMAIL-${Date.now()}`,
+        recipient: appRec.clientEmail || '',
+        clientName: appRec.client || '',
+        subject: `Onboarding Portal Access - ${appRec.business}`,
+        emailType: 'APPROVAL_RESEND',
+        applicationReferenceNo: rawId,
+        status: 'MOCK_QUEUED',
+        sentAt: new Date().toISOString()
+    });
+    saveDb(db);
+    res.json({ success: true, message: 'Approval email queued (mock mode)' });
 });
 
 // GET /api/kyc → get KYC records with client details
@@ -1743,7 +1900,7 @@ app.post('/api/requirements/public/submit', (req, res) => {
         requirement.updatedAt = Date.now();
     } else {
         requirement = {
-            id: 'SRV-' + (5000 + (db.services || []).length + 1),
+            id: 'SRV-' + Date.now().toString().slice(-6),
             userId: user.id,
             status: 'under review',
             data: data,
@@ -1807,6 +1964,19 @@ app.post('/api/requirements/public/submit', (req, res) => {
         timestamp: nowTs,
         readBy: []
     });
+
+    if (!db.emailLogs) db.emailLogs = [];
+    db.emailLogs.unshift({
+        id: `EMAIL-${nowTs}`,
+        recipient: normalizedEmail,
+        clientName: (firstName + ' ' + lastName).trim() || normalizedEmail,
+        subject: `Application Received - ${submittedCompanyName} (${requirement.id})`,
+        emailType: 'APPLICATION_ACKNOWLEDGEMENT',
+        applicationReferenceNo: requirement.id,
+        status: 'MOCK_QUEUED',
+        sentAt: new Date(nowTs).toISOString()
+    });
+    console.log(`[Mock Email Acknowledgement] To: ${normalizedEmail} | Company: ${submittedCompanyName} | Ref: ${requirement.id}`);
 
     saveDb(db);
 
@@ -2801,57 +2971,6 @@ app.post('/api/onboarding/:id/activate', (req, res) => {
 
     saveDb(db);
     res.json(ob);
-});
-
-// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
-app.post('/api/onboarding/:id/submit', (req, res) => {
-    const db = getDb();
-    const { id } = req.params;
-    const body = req.body || {};
-    const ob = (db.onboarding || []).find(o => o.id === id);
-    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
-
-    ob.status = 'submitted';
-    ob.updatedAt = Date.now();
-    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
-    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
-
-    const reqData = body.requirements || {};
-    const kycData = body.kycFormData || {};
-    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
-    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
-
-    if (!db.notifications) db.notifications = [];
-    const nowTs = Date.now();
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-client`,
-        clientId: ob.clientId,
-        clientEmail: ob.clientEmail || '',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/client/portal.html?tab=onboarding',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-admin`,
-        clientId: 'admin',
-        targetRole: 'admin',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/admin/onboarding.html',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-
-    saveDb(db);
-    res.json({ success: true, emailDispatched: true, onboarding: ob });
 });
 
 // POST /api/onboarding/ocr-extract → simulate OCR extraction

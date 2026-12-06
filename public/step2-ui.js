@@ -1158,14 +1158,21 @@
             w.render();
         },
 
-        updateSharePct(pathStr, classField, rawVal, maxAllowed) {
+        updateSharePct(pathStr, classField, rawVal, maxAllowed, isBlur = false) {
             const w = window.wizard;
             if (!w) return;
             const target = resolveTarget(w, pathStr);
             if (!target || !target.get()) return;
-            const num = rawVal === '' ? 0 : Number(rawVal);
+            let raw = String(rawVal ?? '').replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
+            const pts = raw.split('.');
+            if (pts.length > 2) raw = pts[0] + '.' + pts.slice(1).join('');
+            const num = raw === '' ? 0 : Number(raw);
             const clamped = round2(Math.max(0, Math.min(maxAllowed, Number.isFinite(num) ? num : 0)));
-            const rec = { ...target.get(), [classField]: clamped };
+            const rawField = classField + 'Raw';
+            const nextRaw = isBlur
+                ? undefined
+                : (Number.isFinite(num) && num > maxAllowed ? String(clamped) : raw);
+            const rec = { ...target.get(), [classField]: clamped, [rawField]: nextRaw };
             if (classField === 'sharePercentage') rec.sharePercent = clamped;
             target.set(rec);
             w.save();
@@ -1629,7 +1636,7 @@
         },
 
         // Share Capital
-        updateCapital(field, val) {
+        updateCapital(field, val, isBlur = false) {
             const w = window.wizard;
             if (!w) return;
             const d = w.data;
@@ -1655,24 +1662,24 @@
                     });
                 }
             } else if (field === 'totalShares') {
-                const raw = String(val ?? '').replace(/[^0-9]/g, '');
-                d.shareCapital.totalSharesRaw = raw;
+                const raw = String(val ?? '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+                d.shareCapital.totalSharesRaw = raw === '' && isBlur ? undefined : raw;
                 d.shareCapital.totalShares = raw ? Math.max(0, Number(raw)) : 0;
             } else if (field === 'totalAmount') {
-                let raw = String(val ?? '').replace(/[^0-9.]/g, '');
+                let raw = String(val ?? '').replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
                 const pts = raw.split('.');
                 if (pts.length > 2) raw = pts[0] + '.' + pts.slice(1).join('');
-                d.shareCapital.totalAmountRaw = raw;
+                d.shareCapital.totalAmountRaw = raw === '' && isBlur ? undefined : raw;
                 d.shareCapital.totalAmount = raw ? Math.max(0, Number(raw)) : 0;
             } else if (field === 'preferenceShares') {
-                const raw = String(val ?? '').replace(/[^0-9]/g, '');
-                d.shareCapital.preferenceSharesRaw = raw;
+                const raw = String(val ?? '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+                d.shareCapital.preferenceSharesRaw = raw === '' && isBlur ? undefined : raw;
                 d.shareCapital.preferenceShares = raw ? Math.max(0, Number(raw)) : 0;
             } else if (field === 'preferenceAmount') {
-                let raw = String(val ?? '').replace(/[^0-9.]/g, '');
+                let raw = String(val ?? '').replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
                 const pts = raw.split('.');
                 if (pts.length > 2) raw = pts[0] + '.' + pts.slice(1).join('');
-                d.shareCapital.preferenceAmountRaw = raw;
+                d.shareCapital.preferenceAmountRaw = raw === '' && isBlur ? undefined : raw;
                 d.shareCapital.preferenceAmount = raw ? Math.max(0, Number(raw)) : 0;
             }
 
@@ -1680,23 +1687,6 @@
             d.capital.shares = capState.totalShares;
             d.capital.amount = capState.totalAmount;
             d.capital.isConfirmed = true;
-            w.save();
-            w.render();
-        },
-
-        splitShareholdersEqually() {
-            const w = window.wizard;
-            if (!w) return;
-            const shs = w.data.shareholders || [];
-            if (!shs.length) return;
-            const capState = getShareCapitalState(w);
-            const eq = Math.floor(100 / shs.length);
-            const rem = 100 - eq * shs.length;
-            shs.forEach((s, i) => {
-                const v = eq + (i === 0 ? rem : 0);
-                if (capState.ordOn) { s.sharePercentage = v; s.sharePercent = v; }
-                if (capState.prefOn) s.preferenceSharePercentage = v;
-            });
             w.save();
             w.render();
         },
@@ -2537,7 +2527,7 @@
                                     <div style="font-size:11px;color:#64748b;">${maxOrdinaryPct < 100 ? `Max available: ${maxOrdinaryPct}%` : 'Voting ordinary equity'}</div>
                                 </div>
                                 <div style="display:flex;align-items:center;gap:6px;">
-                                    <input type="number" min="0" max="${maxOrdinaryPct}" step="any" class="sc-kyc-input sc-kyc-mono" style="width:80px;text-align:right;font-weight:700;" value="${rec.sharePercentage ?? 0}" onchange="kycV2.updateSharePct('${pathStr}', 'sharePercentage', this.value, ${maxOrdinaryPct})">
+                                    <input type="text" inputmode="decimal" data-kyc-focus="${pathStr}:sharePctOrd" class="sc-kyc-input sc-kyc-mono" style="width:80px;text-align:right;font-weight:700;" value="${esc(rec.sharePercentageRaw !== undefined ? rec.sharePercentageRaw : String(rec.sharePercentage ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('${pathStr}', 'sharePercentage', this.value, ${maxOrdinaryPct})" onblur="kycV2.updateSharePct('${pathStr}', 'sharePercentage', this.value, ${maxOrdinaryPct}, true)">
                                     <span style="font-size:12px;font-weight:700;">%</span>
                                 </div>
                             </div>
@@ -2547,7 +2537,7 @@
                                     <div style="font-size:11px;color:#64748b;">${maxPreferencePct < 100 ? `Max available: ${maxPreferencePct}%` : 'Preference share class'}</div>
                                 </div>
                                 <div style="display:flex;align-items:center;gap:6px;">
-                                    <input type="number" min="0" max="${maxPreferencePct}" step="any" class="sc-kyc-input sc-kyc-mono" style="width:80px;text-align:right;font-weight:700;" value="${rec.preferenceSharePercentage ?? 0}" onchange="kycV2.updateSharePct('${pathStr}', 'preferenceSharePercentage', this.value, ${maxPreferencePct})">
+                                    <input type="text" inputmode="decimal" data-kyc-focus="${pathStr}:sharePctPref" class="sc-kyc-input sc-kyc-mono" style="width:80px;text-align:right;font-weight:700;" value="${esc(rec.preferenceSharePercentageRaw !== undefined ? rec.preferenceSharePercentageRaw : String(rec.preferenceSharePercentage ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('${pathStr}', 'preferenceSharePercentage', this.value, ${maxPreferencePct})" onblur="kycV2.updateSharePct('${pathStr}', 'preferenceSharePercentage', this.value, ${maxPreferencePct}, true)">
                                     <span style="font-size:12px;font-weight:700;">%</span>
                                 </div>
                             </div>
@@ -2557,8 +2547,9 @@
             } else {
                 const isPrefOnly = !isUbo && shareClassMode === 'Preference';
                 const fieldName = isPrefOnly ? 'preferenceSharePercentage' : 'sharePercentage';
+                const rawFieldName = fieldName + 'Raw';
                 const maxVal = isPrefOnly ? maxPreferencePct : maxOrdinaryPct;
-                const curVal = isPrefOnly ? (rec.preferenceSharePercentage ?? 0) : (rec.sharePercentage ?? 0);
+                const curVal = rec[rawFieldName] !== undefined ? rec[rawFieldName] : String((isPrefOnly ? rec.preferenceSharePercentage : rec.sharePercentage) ?? 0);
                 allocSectionHtml = `
                     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding-top:4px;">
                         <div>
@@ -2567,7 +2558,7 @@
                         </div>
                         <div style="text-align:right;">
                             <div style="display:inline-flex;align-items:center;gap:6px;">
-                                <input type="number" min="0" max="${maxVal}" step="any" class="sc-kyc-input sc-kyc-mono" style="width:92px;text-align:right;font-weight:700;font-size:15px;" value="${curVal}" onchange="kycV2.updateSharePct('${pathStr}', '${fieldName}', this.value, ${maxVal})">
+                                <input type="text" inputmode="decimal" data-kyc-focus="${pathStr}:sharePctSingle" class="sc-kyc-input sc-kyc-mono" style="width:92px;text-align:right;font-weight:700;font-size:15px;" value="${esc(curVal)}" placeholder="0" oninput="kycV2.updateSharePct('${pathStr}', '${fieldName}', this.value, ${maxVal})" onblur="kycV2.updateSharePct('${pathStr}', '${fieldName}', this.value, ${maxVal}, true)">
                                 <span style="font-size:14px;font-weight:700;">%</span>
                             </div>
                             ${maxVal < 100 ? `<div style="font-size:11px;color:#64748b;margin-top:3px;">Max available: ${maxVal}%</div>` : ''}
@@ -2680,24 +2671,6 @@
                                                 </button>
                                             </td>
                                         </tr>
-                                        ${isCorp ? `
-                    <tr style="background:#f8fafc;border-top:1px solid #e2e8f0;">
-                        <td colspan="5" style="padding:12px 14px;">
-                            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-                                <span style="font-size:12px;color:#475569;font-weight:500;">Manage Authorised Representatives &amp; UBOs for ${esc(sh.fullName || `Corporate Shareholder ${sh.slotIndex || 1}`)}:</span>
-                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                                    <button type="button" onclick="kycV2.addAuthRep(${idx})" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;font-size:12px;font-weight:600;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;cursor:pointer;font-family:inherit;">
-                                        ${SVG.plus}<span>Add Auth Rep</span>
-                                    </button>
-                                    <button type="button" onclick="kycV2.addUbo(${idx}, null)" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;font-size:12px;font-weight:600;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;cursor:pointer;font-family:inherit;">
-                                        ${SVG.plus}<span>Add UBO</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-                ` : ''}
-
                 ${isExpanded ? `
                                             <tr style="background:#f8fafc;">
                                                 <td colspan="4" style="padding:16px 14px;">
@@ -2821,7 +2794,7 @@
                             <div>
                                 <label class="sc-kyc-label">Number of Ordinary Shares</label>
                                 <div style="position:relative;">
-                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:ordShares" value="${esc(w.data.shareCapital?.totalSharesRaw !== undefined ? w.data.shareCapital.totalSharesRaw : (cap.ordShares || ''))}" placeholder="1000" oninput="kycV2.updateCapital('totalShares', this.value)">
+                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:ordShares" value="${esc(w.data.shareCapital?.totalSharesRaw !== undefined ? w.data.shareCapital.totalSharesRaw : String(cap.ordShares ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('totalShares', this.value)" onblur="kycV2.updateCapital('totalShares', this.value, true)">
                                     <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;color:#94a3b8;pointer-events:none;">shares</span>
                                 </div>
                             </div>
@@ -2829,7 +2802,7 @@
                                 <label class="sc-kyc-label">Ordinary Share Capital Amount</label>
                                 <div style="position:relative;">
                                     <span class="sc-kyc-mono" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:#64748b;pointer-events:none;">${esc(cap.currency)}</span>
-                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:ordAmount" value="${esc(w.data.shareCapital?.totalAmountRaw !== undefined ? w.data.shareCapital.totalAmountRaw : (cap.ordAmount || ''))}" placeholder="1000.00" oninput="kycV2.updateCapital('totalAmount', this.value)">
+                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:ordAmount" value="${esc(w.data.shareCapital?.totalAmountRaw !== undefined ? w.data.shareCapital.totalAmountRaw : String(cap.ordAmount ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('totalAmount', this.value)" onblur="kycV2.updateCapital('totalAmount', this.value, true)">
                                 </div>
                             </div>
                         </div>
@@ -2846,7 +2819,7 @@
                             <div>
                                 <label class="sc-kyc-label">Number of Preference Shares</label>
                                 <div style="position:relative;">
-                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:prefShares" value="${esc(w.data.shareCapital?.preferenceSharesRaw !== undefined ? w.data.shareCapital.preferenceSharesRaw : (cap.prefShares || ''))}" placeholder="1000" oninput="kycV2.updateCapital('preferenceShares', this.value)">
+                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:prefShares" value="${esc(w.data.shareCapital?.preferenceSharesRaw !== undefined ? w.data.shareCapital.preferenceSharesRaw : String(cap.prefShares ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('preferenceShares', this.value)" onblur="kycV2.updateCapital('preferenceShares', this.value, true)">
                                     <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;color:#94a3b8;pointer-events:none;">shares</span>
                                 </div>
                             </div>
@@ -2854,7 +2827,7 @@
                                 <label class="sc-kyc-label">Preference Share Capital Amount</label>
                                 <div style="position:relative;">
                                     <span class="sc-kyc-mono" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:#64748b;pointer-events:none;">${esc(cap.currency)}</span>
-                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:prefAmount" value="${esc(w.data.shareCapital?.preferenceAmountRaw !== undefined ? w.data.shareCapital.preferenceAmountRaw : (cap.prefAmount || ''))}" placeholder="1000.00" oninput="kycV2.updateCapital('preferenceAmount', this.value)">
+                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:prefAmount" value="${esc(w.data.shareCapital?.preferenceAmountRaw !== undefined ? w.data.shareCapital.preferenceAmountRaw : String(cap.prefAmount ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('preferenceAmount', this.value)" onblur="kycV2.updateCapital('preferenceAmount', this.value, true)">
                                 </div>
                             </div>
                         </div>
@@ -2925,7 +2898,7 @@
                                         ${cap.ordOn ? `
                                             <td>
                                                 <div style="position:relative;width:115px;">
-                                                    <input type="number" min="0" max="${maxOrd}" step="0.01" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${a.ordPct === 0 ? '' : a.ordPct}" placeholder="0" onchange="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd})">
+                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocOrd" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.sharePercentageRaw !== undefined ? sh.sharePercentageRaw : String(a.ordPct ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd})" onblur="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd}, true)">
                                                     <span style="position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#94a3b8;">%</span>
                                                 </div>
                                             </td>
@@ -2937,7 +2910,7 @@
                                         ${cap.prefOn ? `
                                             <td>
                                                 <div style="position:relative;width:115px;">
-                                                    <input type="number" min="0" max="${maxPref}" step="0.01" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${a.prefPct === 0 ? '' : a.prefPct}" placeholder="0" onchange="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref})">
+                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocPref" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.preferenceSharePercentageRaw !== undefined ? sh.preferenceSharePercentageRaw : String(a.prefPct ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref})" onblur="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref}, true)">
                                                     <span style="position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#94a3b8;">%</span>
                                                 </div>
                                             </td>
@@ -3186,7 +3159,7 @@
                             <td style="text-align:right;">
                                 <span style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:#92400e;margin-bottom:4px;">UBO Control</span>
                                 <div style="display:inline-flex;align-items:center;gap:4px;">
-                                    <input type="number" min="0" max="100" step="any" class="sc-kyc-input sc-kyc-mono" style="width:62px;padding:5px 6px;text-align:right;font-weight:700;border-color:#fcd34d;" value="${u.sharePercentage || ''}" placeholder="0" onchange="kycV2.updateSharePct('${uPath}', 'sharePercentage', this.value, 100)">
+                                    <input type="text" inputmode="decimal" data-kyc-focus="${uPath}:uboPct" class="sc-kyc-input sc-kyc-mono" style="width:62px;padding:5px 6px;text-align:right;font-weight:700;border-color:#fcd34d;" value="${esc(u.sharePercentageRaw !== undefined ? u.sharePercentageRaw : String(u.sharePercentage ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('${uPath}', 'sharePercentage', this.value, 100)" onblur="kycV2.updateSharePct('${uPath}', 'sharePercentage', this.value, 100, true)">
                                     <span style="font-size:12px;font-weight:700;">%</span>
                                 </div>
                             </td>
@@ -4522,8 +4495,8 @@
             const c0 = obCapList[0] || {};
             const capCurrency = storedCap.currency || c0.currency || req.capital?.currency || 'SGD';
             const capClass = storedCap.shareClass || c0.shareClass || 'Ordinary';
-            const ordShares = Number(storedCap.totalShares ?? c0.numberOfShares ?? req.capital?.numShares ?? req.capital?.shares ?? 1000) || 1000;
-            const ordAmount = Number(storedCap.totalAmount ?? c0.shareCapitalAmount ?? req.capital?.issued ?? req.capital?.amount ?? 1000) || 1000;
+            const ordShares = Number(storedCap.totalShares ?? c0.numberOfShares ?? req.capital?.numShares ?? req.capital?.shares ?? 0) || 0;
+            const ordAmount = Number(storedCap.totalAmount ?? c0.shareCapitalAmount ?? req.capital?.issued ?? req.capital?.amount ?? 0) || 0;
             const prefShares = Number(storedCap.preferenceShares ?? 0) || 0;
             const prefAmount = Number(storedCap.preferenceAmount ?? 0) || 0;
 
