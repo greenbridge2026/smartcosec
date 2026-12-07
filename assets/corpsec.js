@@ -176,16 +176,17 @@ Error generating stack: `+e.message+`
       ]});
     }
     if(chk.status==='similar'){
-      return (0,R.jsxs)(`div`,{className:`mt-2.5 flex items-center justify-between text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 transition-all`,children:[
-        (0,R.jsxs)(`div`,{className:`flex items-center gap-2`,children:[
-          (0,R.jsxs)(`svg`,{className:`w-4 h-4 text-amber-600 shrink-0`,fill:`none`,stroke:`currentColor`,viewBox:`0 0 24 24`,strokeWidth:`2.5`,strokeLinecap:`round`,strokeLinejoin:`round`,children:[
-            (0,R.jsx)(`path`,{d:`M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z`}),
-            (0,R.jsx)(`line`,{x1:`12`,y1:`9`,x2:`12`,y2:`13`}),
-            (0,R.jsx)(`line`,{x1:`12`,y1:`17`,x2:`12.01`,y2:`17`})
+      return (0,R.jsxs)(`div`,{className:`mt-2.5 flex items-start justify-between gap-3 rounded-xl px-3.5 py-3 transition-all`,style:{backgroundColor:`#eff6ff`,border:`1px solid #bfdbfe`},children:[
+        (0,R.jsxs)(`div`,{className:`flex items-start gap-2.5`,children:[
+          (0,R.jsxs)(`svg`,{className:`w-4 h-4 shrink-0`,style:{color:`#2563eb`,marginTop:`2px`},fill:`currentColor`,viewBox:`0 0 20 20`,children:[
+            (0,R.jsx)(`path`,{fillRule:`evenodd`,d:`M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z`,clipRule:`evenodd`})
           ]}),
-          (0,R.jsx)(`span`,{className:`font-semibold`,children:`Similar Name Exists (Subject to ACRA Approval)`})
+          (0,R.jsxs)(`div`,{style:{textAlign:`left`},children:[
+            (0,R.jsx)(`div`,{style:{fontSize:`13px`,fontWeight:700,color:`#0f172a`,lineHeight:1.35},children:`Similar name found. You can proceed.`}),
+            (0,R.jsx)(`div`,{style:{fontSize:`12px`,color:`#334155`,marginTop:`2px`,lineHeight:1.45},children:`It is not an exact match. We will complete the final check with ACRA and let you know if any change is needed.`})
+          ]})
         ]}),
-        (0,R.jsx)(`span`,{className:`text-[10px] font-bold text-amber-700 uppercase tracking-wider bg-amber-100/90 px-2 py-0.5 rounded-full`,children:`ACRA Review`})
+        (0,R.jsx)(`span`,{className:`uppercase shrink-0`,style:{fontSize:`10px`,fontWeight:700,letterSpacing:`0.05em`,color:`#ffffff`,backgroundColor:`#2563eb`,padding:`4px 10px`,borderRadius:`9999px`,whiteSpace:`nowrap`},children:`CAN PROCEED`})
       ]});
     }
     if(chk.status==='invalid'){
