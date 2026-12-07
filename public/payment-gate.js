@@ -176,7 +176,7 @@
                             <div class="flex flex-wrap gap-1.5">
                                 ${presets.map((p, idx) => `
                                     <button type="button" data-preset-idx="${idx}" class="pg-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer">
-                                        + ${esc(p.serviceName)} (${esc(selectedCurrency)} ${Number(p.amount).toFixed(0)})
+                                        + ${esc(p.serviceName)}
                                     </button>
                                 `).join('')}
                             </div>
