@@ -2063,6 +2063,13 @@
                             </div>
                             <div id="app-aml-directive" class="hidden text-xs text-slate-600"></div>
                         </div>
+                        <div class="p-3.5 rounded-xl border border-slate-200/90 bg-slate-50/50 flex flex-wrap items-center gap-2">
+                            <input type="text" id="aml-custom-name-input" onkeydown="if(event.key==='Enter'){event.preventDefault();runCustomAmlScreen();}" placeholder="Check another name, alias, or passport name..." class="flex-1 min-w-[220px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500">
+                            <input type="text" id="aml-custom-id-input" onkeydown="if(event.key==='Enter'){event.preventDefault();runCustomAmlScreen();}" placeholder="ID / Passport (optional)" class="w-44 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500">
+                            <button type="button" id="btn-run-custom-aml" onclick="runCustomAmlScreen()" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer">
+                                Screen Other Name
+                            </button>
+                        </div>
                         <div id="app-aml-parties-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
                     </div>
                     <div id="tab-panel-payment" class="app-detail-tab-panel hidden">
@@ -2304,6 +2311,97 @@
             }
         };
 
+        function renderAmlPartyCardHtml(p) {
+            const sr = p.screeningResult || {};
+            const pHit = sr.matchFound;
+            const pPep = sr.pep;
+            const pSanc = sr.sanction;
+            const pRisk = sr.riskLevel || 'Low';
+            const safePartyName = escapeHtml(sanitizeApplicantText(p.name, 'Officer'));
+            const safeRole = escapeHtml(p.role || 'Officer');
+            const safeId = escapeHtml(p.idNumber || 'On file');
+
+            let badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+            let statusLabel = 'Clean';
+            if (pSanc) {
+                badgeColor = 'bg-red-50 text-red-700 border-red-200';
+                statusLabel = 'Sanction Hit';
+            } else if (pPep) {
+                badgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
+                statusLabel = `Foreign PEP (${sr.highestConfidence}%)`;
+            }
+
+            return `
+                <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-900">${safePartyName}</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">${safeRole}</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${badgeColor}">${statusLabel}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>ID: <strong class="font-mono text-slate-700">${safeId}</strong></span>
+                        <span>Risk: <strong class="${pRisk === 'Critical' ? 'text-red-600' : (pRisk === 'High' ? 'text-amber-700' : 'text-emerald-700')}">${pRisk}</strong></span>
+                    </div>
+                    ${pHit && sr.matches && sr.matches.length > 0 ? `
+                        <div class="p-2 bg-slate-50 rounded-lg border border-slate-200/60 text-[10px] text-slate-600 mt-1 space-y-0.5">
+                            <div><strong>Match:</strong> ${escapeHtml(sr.matches[0].primaryName)} (${escapeHtml(sr.matches[0].source)} • ${escapeHtml(sr.matches[0].recordId)})</div>
+                            <div class="text-slate-400 truncate">${escapeHtml(sr.matches[0].remarks || '')}</div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        window.runCustomAmlScreen = async function () {
+            const nameInput = document.getElementById('aml-custom-name-input');
+            const idInput = document.getElementById('aml-custom-id-input');
+            const btn = document.getElementById('btn-run-custom-aml');
+            const partiesGrid = document.getElementById('app-aml-parties-grid');
+            const name = (nameInput?.value || '').trim();
+            const idNumber = (idInput?.value || '').trim();
+            if (!name) {
+                alert('Please enter a name to screen.');
+                return;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = 'Checking...';
+            }
+            try {
+                const token = localStorage.getItem('token');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+                const res = await fetch('/api/admin/aml/screen', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ name, idNumber })
+                });
+                if (!res.ok) throw new Error('Screening returned ' + res.status);
+                const sr = await res.json();
+                const cardHtml = renderAmlPartyCardHtml({
+                    name,
+                    role: 'Other Name Check',
+                    idNumber: idNumber || 'Manual check',
+                    screeningResult: sr
+                });
+                if (partiesGrid) {
+                    partiesGrid.insertAdjacentHTML('afterbegin', cardHtml);
+                }
+                if (nameInput) nameInput.value = '';
+                if (idInput) idInput.value = '';
+            } catch (err) {
+                console.error('Custom AML screening error:', err);
+                alert('Failed to screen name.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = 'Screen Other Name';
+                }
+            }
+        };
+
         // --- REAL-TIME APPLICATION AML & SANCTIONS VALIDATION ---
         window.runApplicationAmlScreen = async function () {
             if (!currentReviewingApp) return;
@@ -2410,48 +2508,7 @@
                     if (parties.length === 0) {
                         partiesGrid.innerHTML = `<p class="text-xs text-slate-400 italic">No party details extracted.</p>`;
                     } else {
-                        partiesGrid.innerHTML = parties.map(p => {
-                            const sr = p.screeningResult || {};
-                            const pHit = sr.matchFound;
-                            const pPep = sr.pep;
-                            const pSanc = sr.sanction;
-                            const pRisk = sr.riskLevel || 'Low';
-                            const safePartyName = escapeHtml(sanitizeApplicantText(p.name, 'Officer'));
-                            const safeRole = escapeHtml(p.role || 'Officer');
-                            const safeId = escapeHtml(p.idNumber || 'On file');
-
-                            let badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                            let statusLabel = 'Clean';
-                            if (pSanc) {
-                                badgeColor = 'bg-red-50 text-red-700 border-red-200';
-                                statusLabel = 'Sanction Hit';
-                            } else if (pPep) {
-                                badgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
-                                statusLabel = `Foreign PEP (${sr.highestConfidence}%)`;
-                            }
-
-                            return `
-                                <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-2">
-                                            <span class="text-xs font-bold text-slate-900">${safePartyName}</span>
-                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">${safeRole}</span>
-                                        </div>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${badgeColor}">${statusLabel}</span>
-                                    </div>
-                                    <div class="flex items-center justify-between text-[11px] text-slate-500">
-                                        <span>ID: <strong class="font-mono text-slate-700">${safeId}</strong></span>
-                                        <span>Risk: <strong class="${pRisk === 'Critical' ? 'text-red-600' : (pRisk === 'High' ? 'text-amber-700' : 'text-emerald-700')}">${pRisk}</strong></span>
-                                    </div>
-                                    ${pHit && sr.matches && sr.matches.length > 0 ? `
-                                        <div class="p-2 bg-slate-50 rounded-lg border border-slate-200/60 text-[10px] text-slate-600 mt-1 space-y-0.5">
-                                            <div><strong>Match:</strong> ${escapeHtml(sr.matches[0].primaryName)} (${escapeHtml(sr.matches[0].source)} • ${escapeHtml(sr.matches[0].recordId)})</div>
-                                            <div class="text-slate-400 truncate">${escapeHtml(sr.matches[0].remarks || '')}</div>
-                                        </div>
-                                    ` : ''}
-                                </div>
-                            `;
-                        }).join('');
+                        partiesGrid.innerHTML = parties.map(p => renderAmlPartyCardHtml(p)).join('');
                     }
                 }
 
