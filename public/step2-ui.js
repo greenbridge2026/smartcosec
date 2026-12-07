@@ -791,6 +791,13 @@
         }
     }
 
+    function rerenderWithFocus(w) {
+        if (!w || typeof w.render !== 'function') return;
+        captureFocus();
+        w.render();
+        restoreFocus();
+    }
+
     // --- Scoped CSS Injection (Tailwind-independent reliability + Tooltip & Responsive styling) ---
     function ensureStyles() {
         if (document.getElementById('sc-kyc-v2-styles')) return;
@@ -1112,7 +1119,7 @@
 
             target.set(rec);
             w.save();
-            if (shouldRender) w.render();
+            if (shouldRender) rerenderWithFocus(w);
         },
 
         updatePhone(pathStr, inputEl, focusKey) {
@@ -1155,7 +1162,7 @@
             syncFormattedAddrAndPhone(rec);
             target.set(rec);
             w.save();
-            w.render();
+            rerenderWithFocus(w);
         },
 
         updateSharePct(pathStr, classField, rawVal, maxAllowed, isBlur = false) {
@@ -1176,7 +1183,8 @@
             if (classField === 'sharePercentage') rec.sharePercent = clamped;
             target.set(rec);
             w.save();
-            w.render();
+            if (isBlur && raw === String(clamped)) return;
+            rerenderWithFocus(w);
         },
 
         copyFromPerson(pathStr, sourceId) {
@@ -1688,7 +1696,16 @@
             d.capital.amount = capState.totalAmount;
             d.capital.isConfirmed = true;
             w.save();
-            w.render();
+            if (isBlur) {
+                const numericFields = {
+                    totalShares: d.shareCapital.totalSharesRaw,
+                    totalAmount: d.shareCapital.totalAmountRaw,
+                    preferenceShares: d.shareCapital.preferenceSharesRaw,
+                    preferenceAmount: d.shareCapital.preferenceAmountRaw
+                };
+                if (field in numericFields && numericFields[field] !== undefined) return;
+            }
+            rerenderWithFocus(w);
         },
 
         // Nominee Shareholder Entries
@@ -1859,7 +1876,7 @@
             if (!w) return;
             w.data[field] = val;
             w.save();
-            if (shouldRender) w.render();
+            if (shouldRender) rerenderWithFocus(w);
         },
 
         toggleDeclarationConfirm(checked) {

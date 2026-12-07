@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Handle deep-linking via URL parameters / localStorage and render UI INSTANTLY
     const requestedTab = urlParams.get('tab') || localStorage.getItem('portal_active_tab') || 'onboarding';
     state.intendedInitialTab = requestedTab;
-    const initialTab = state.portalActivated ? requestedTab : 'onboarding';
+    const initialTab = (state.portalActivated && state.paymentCompleted) ? requestedTab : 'onboarding';
     switchTab(initialTab);
 
     if (urlParams.get('open_ai') === 'true') {
@@ -408,6 +408,9 @@ function updateNotificationUI() {
 
 // Portal freeze/lock state
 state.portalActivated = false;
+state.paymentCompleted = false;
+state.paymentStatus = 'NOT_REQUIRED';
+state.paymentDecision = 'NOT_SET';
 state.onboardingData = null;
 
 async function checkPortalActivation() {
@@ -416,16 +419,21 @@ async function checkPortalActivation() {
         if (res.ok) {
             const data = await res.json();
             state.portalActivated = data.portalActivated === true;
+            state.paymentStatus = data.paymentStatus || 'NOT_REQUIRED';
+            state.paymentDecision = data.paymentDecision || 'NOT_SET';
+            state.paymentCompleted = Boolean(data.paymentCompleted === true || (state.paymentStatus || '').toUpperCase() === 'PAID');
             state.onboardingStatus = data.status || 'not_started';
             state.onboardingProgress = data.progressPercent || 0;
             state.onboardingId = data.onboardingId;
         } else {
             state.portalActivated = false;
+            state.paymentCompleted = false;
         }
     } catch (e) {
         state.portalActivated = false;
+        state.paymentCompleted = false;
     }
-    applyPortalFreezeUI(state.portalActivated);
+    applyPortalFreezeUI(state.portalActivated && state.paymentCompleted);
 }
 
 function applyPortalFreezeUI(activated) {
@@ -474,8 +482,8 @@ function obSetShareholderTab(tabKey) {
 }
 
 function switchTab(tab) {
-    // If portal is not activated, restrict strictly to onboarding
-    if (!state.portalActivated && tab !== 'onboarding') {
+    // If portal is not activated or payment is incomplete, restrict strictly to onboarding
+    if (!(state.portalActivated && state.paymentCompleted) && tab !== 'onboarding') {
         tab = 'onboarding';
     }
 
@@ -855,6 +863,7 @@ async function renderOnboarding(container) {
     if (hasCache) {
         if (typeof window.renderPortalOnboardingV2 === 'function') {
             window.renderPortalOnboardingV2(container, state);
+            prependOnboardingPaymentBannerIfNeeded(container, state.onboarding);
         }
     } else {
         container.innerHTML = `
@@ -1102,15 +1111,50 @@ async function renderOnboarding(container) {
 
     if (typeof window.renderPortalOnboardingV2 === 'function') {
         window.renderPortalOnboardingV2(container, state);
+        prependOnboardingPaymentBannerIfNeeded(container, ob);
         return;
     }
 
     drawOnboardingLayout(container);
+    prependOnboardingPaymentBannerIfNeeded(container, ob);
 
     // Render active step form
     const formWorkspace = document.getElementById('ob-form-workspace');
     if (formWorkspace) {
         renderActiveStepForm(formWorkspace);
+    }
+}
+
+function prependOnboardingPaymentBannerIfNeeded(container, ob) {
+    if (!container || state.paymentCompleted) return;
+    const payStatus = (ob?.paymentStatus || state.paymentStatus || '').toUpperCase();
+    const payDecision = (ob?.paymentDecision || state.paymentDecision || '').toUpperCase();
+    const onboardingId = ob?.id || state.onboardingId || '';
+    const requirementId = state.requirements?.id || '';
+    if (payDecision === 'COLLECT_NOW' && payStatus === 'PENDING' && (onboardingId || requirementId)) {
+        const existing = container.querySelector('#onboarding-payment-required-banner');
+        if (existing) existing.remove();
+        const totalDue = ob?.paymentAmount || state.requirements?.totalFee || state.requirements?.paymentAmount || '';
+        const amountLabel = totalDue ? ` ($${Number(totalDue).toLocaleString()})` : '';
+        const banner = document.createElement('div');
+        banner.id = 'onboarding-payment-required-banner';
+        banner.className = 'mb-6 p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm';
+        banner.innerHTML = `
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Payment Required to Unlock Full Dashboard${amountLabel}</h3>
+                    <p class="text-xs text-slate-600 mt-0.5">Other dashboard menus are locked until your onboarding payment is completed. You can upload your documents below and complete payment anytime.</p>
+                </div>
+            </div>
+            <button type="button" onclick="${onboardingId ? `confirmClientOnboardingPayment('${onboardingId}')` : `confirmClientPayment('${requirementId}', '')`}" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/20 transition-all cursor-pointer shrink-0">
+                Pay Now to Unlock Dashboard
+            </button>
+        `;
+        container.prepend(banner);
+        if (window.lucide) window.lucide.createIcons();
     }
 }
 
@@ -7473,8 +7517,15 @@ window.confirmClientPayment = async function (requirementId, onboardingId) {
                 if (iRes.ok) state.invoices = await iRes.json();
                 if (oRes.ok) state.onboarding = await oRes.json();
             }
+            await checkPortalActivation();
             const view = document.getElementById('main-view');
-            if (view) renderBilling(view);
+            if (view) {
+                if (state.currentTab === 'onboarding') {
+                    renderOnboarding(view);
+                } else {
+                    renderBilling(view);
+                }
+            }
         } else {
             alert('Could not confirm payment. Please try again.');
         }
