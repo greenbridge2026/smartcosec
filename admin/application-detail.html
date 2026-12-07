@@ -1611,14 +1611,24 @@
                 role: "Primary Applicant / Contact",
                 idNumber: contact.idNumber || contact.nric || contact.passportNumber || "On file"
             });
-            if (Array.isArray(d.directors) && d.directors.length > 0) {
-                d.directors.forEach((dir, idx) => {
-                    const dirName = sanitizeApplicantText(dir.name || `${dir.firstName || ''} ${dir.lastName || ''}`.trim() || `Director #${idx + 1}`);
+            const amlDirs = Array.isArray(d.directorKycRecords) && d.directorKycRecords.length > 0 ? d.directorKycRecords : (Array.isArray(d.directors) ? d.directors : []);
+            if (amlDirs.length > 0) {
+                amlDirs.forEach((dir, idx) => {
+                    const dirName = sanitizeApplicantText(dir.fullName || dir.name || `${dir.firstName || ''} ${dir.lastName || ''}`.trim() || `Director #${idx + 1}`);
+                    const dirPassName = dir.passportName ? sanitizeApplicantText(dir.passportName) : '';
+                    const dirId = dir.idNumber || dir.passport || dir.passportNumber || dir.nric || dir.idNum || "On file";
                     if (!extractedParties.some(p => p.name.toLowerCase() === dirName.toLowerCase())) {
                         extractedParties.push({
                             name: dirName,
-                            role: dir.isForeign ? "Foreign Director" : "Resident Director",
-                            idNumber: dir.idNumber || dir.passport || dir.nric || "On file"
+                            role: dir.isForeign || dir.isLocalDirector === false ? "Foreign Director" : "Resident Director",
+                            idNumber: dirId
+                        });
+                    }
+                    if (dirPassName && dirPassName.toLowerCase() !== dirName.toLowerCase() && !extractedParties.some(p => p.name.toLowerCase() === dirPassName.toLowerCase())) {
+                        extractedParties.push({
+                            name: dirPassName,
+                            role: "Director (Passport Name)",
+                            idNumber: dirId
                         });
                     }
                 });
@@ -1631,14 +1641,25 @@
                 }
             }
 
-            if (Array.isArray(d.shareholders) && d.shareholders.length > 0) {
-                d.shareholders.forEach((sh, idx) => {
-                    const shName = sanitizeApplicantText(sh.name || `${sh.firstName || ''} ${sh.lastName || ''}`.trim() || `Shareholder #${idx + 1}`);
+            const amlShs = Array.isArray(d.shareholderKycRecords) && d.shareholderKycRecords.length > 0 ? d.shareholderKycRecords : (Array.isArray(d.shareholders) ? d.shareholders : []);
+            if (amlShs.length > 0) {
+                amlShs.forEach((sh, idx) => {
+                    const shName = sanitizeApplicantText(sh.fullName || sh.companyName || sh.name || `${sh.firstName || ''} ${sh.lastName || ''}`.trim() || `Shareholder #${idx + 1}`);
+                    const shPassName = sh.passportName ? sanitizeApplicantText(sh.passportName) : '';
+                    const isCorpSh = String(sh.type || sh.slotType || '').toLowerCase().includes('corporate');
+                    const shId = sh.registrationNumber || sh.uen || sh.idNumber || sh.passport || sh.passportNumber || sh.idNum || "On file";
                     if (!extractedParties.some(p => p.name.toLowerCase() === shName.toLowerCase())) {
                         extractedParties.push({
                             name: shName,
-                            role: sh.type === "corporate" ? "Corporate Shareholder" : "Individual Shareholder",
-                            idNumber: sh.registrationNumber || sh.idNumber || "On file"
+                            role: isCorpSh ? "Corporate Shareholder" : "Individual Shareholder",
+                            idNumber: shId
+                        });
+                    }
+                    if (shPassName && shPassName.toLowerCase() !== shName.toLowerCase() && !extractedParties.some(p => p.name.toLowerCase() === shPassName.toLowerCase())) {
+                        extractedParties.push({
+                            name: shPassName,
+                            role: "Shareholder (Passport Name)",
+                            idNumber: shId
                         });
                     }
                 });
@@ -1705,18 +1726,19 @@
                 if (rec.docs && typeof rec.docs === 'object') {
                     Object.entries(rec.docs).forEach(([k, v]) => addLink(k, v));
                 }
-                addLink('ID / Passport', rec.idDocumentUrl || rec.passportUrl || rec.idDoc);
-                addLink('Address Proof', rec.addressProofUrl || rec.proofOfAddress);
-                addLink('COI / BizFile', rec.coiUrl || rec.bizfileUrl);
-                addLink('M&A / Constitution', rec.maUrl || rec.constitutionUrl);
-                addLink('Ownership Chart', rec.ownershipChartUrl || rec.chartUrl);
+                addLink('ID / Passport', rec.idDocumentUrl || rec.passportUrl || rec.idDoc || (rec.idDocPreviewUrl && !String(rec.idDocPreviewUrl).startsWith('data:') ? rec.idDocPreviewUrl : ''));
+                addLink('Address Proof', rec.addressProofUrl || rec.proofOfAddress || (rec.addressDocPreviewUrl && !String(rec.addressDocPreviewUrl).startsWith('data:') ? rec.addressDocPreviewUrl : ''));
+                addLink('COI / BizFile', rec.coiUrl || rec.bizfileUrl || (rec.coiPreviewUrl && !String(rec.coiPreviewUrl).startsWith('data:') ? rec.coiPreviewUrl : ''));
+                addLink('M&A / Constitution', rec.maUrl || rec.constitutionUrl || (rec.maPreviewUrl && !String(rec.maPreviewUrl).startsWith('data:') ? rec.maPreviewUrl : ''));
+                addLink('Ownership Chart', rec.ownershipChartUrl || rec.chartUrl || (rec.ownershipChartPreviewUrl && !String(rec.ownershipChartPreviewUrl).startsWith('data:') ? rec.ownershipChartPreviewUrl : ''));
                 return links.length ? `<div class="flex flex-wrap gap-1.5 mt-2">${links.join('')}</div>` : '';
             };
 
             const directorsCollectedHtml = dirRecords.length > 0 ? dirRecords.map((dir, i) => {
                 const name = sanitizeApplicantText(dir.fullName || dir.name || `Director #${i + 1}`);
                 const idText = [dir.idType, dir.idNumber || dir.idNum].filter(Boolean).join(' ');
-                const addr = dir.residentialAddress || dir.address || dir.addr || '—';
+                const addr = dir.residentialAddress || dir.address || dir.addr || [dir.addressStreet, dir.addressUnit, dir.addressPostalCode, dir.addressCountry].filter(Boolean).join(', ') || '—';
+                const phoneText = [dir.phoneCountryCode, dir.phoneNumber].filter(Boolean).join(' ') || dir.mobile || dir.phone || dir.phoneRaw || '—';
                 const roleLabel = dir.isNominee ? 'Nominee Director' : (dir.isForeign || dir.isLocalDirector === false ? 'Foreign Director' : 'Local Resident Director');
                 return `
                     <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-1.5">
@@ -1728,7 +1750,7 @@
                             <div><span class="text-slate-400">ID / Passport:</span> <strong>${escapeHtml(idText || '—')}</strong></div>
                             <div><span class="text-slate-400">Nationality:</span> <strong>${escapeHtml(dir.nationality || '—')}</strong></div>
                             <div><span class="text-slate-400">Email:</span> ${escapeHtml(dir.email || '—')}</div>
-                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(dir.mobile || dir.phone || dir.phoneRaw || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(phoneText)}</div>
                             ${dir.dateOfBirth ? `<div><span class="text-slate-400">DOB:</span> ${escapeHtml(dir.dateOfBirth)}</div>` : ''}
                             <div class="sm:col-span-2"><span class="text-slate-400">Residential Address:</span> ${escapeHtml(addr)}</div>
                         </div>
@@ -1743,7 +1765,8 @@
                 const pct = sh.sharePercentage != null ? sh.sharePercentage : (sh.sharePercent != null ? sh.sharePercent : '—');
                 const sharesCount = sh.shares != null ? sh.shares : '—';
                 const idText = sh.registrationNumber || sh.uen || sh.idNumber || sh.idNum || '—';
-                const addr = sh.registeredAddress || sh.residentialAddress || sh.address || sh.addr || '—';
+                const addr = sh.registeredAddress || sh.residentialAddress || sh.address || sh.addr || [sh.addressStreet, sh.addressUnit, sh.addressPostalCode, sh.addressCountry].filter(Boolean).join(', ') || '—';
+                const phoneText = [sh.phoneCountryCode, sh.phoneNumber].filter(Boolean).join(' ') || sh.mobile || sh.phone || sh.phoneRaw || '—';
                 const authReps = Array.isArray(sh.authorizedReps) ? sh.authorizedReps : [];
                 const ubos = Array.isArray(sh.ubos) ? sh.ubos : [];
                 return `
@@ -1759,7 +1782,7 @@
                             <div><span class="text-slate-400">${isCorp ? 'UEN / Reg No:' : 'ID / Passport:'}</span> <strong>${escapeHtml(idText)}</strong></div>
                             <div><span class="text-slate-400">${isCorp ? 'Jurisdiction:' : 'Nationality:'}</span> <strong>${escapeHtml(sh.countryOfIncorporation || sh.nationality || '—')}</strong></div>
                             <div><span class="text-slate-400">Email:</span> ${escapeHtml(sh.email || '—')}</div>
-                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(sh.mobile || sh.phone || sh.phoneRaw || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(phoneText)}</div>
                             <div class="sm:col-span-2"><span class="text-slate-400">Address:</span> ${escapeHtml(addr)}</div>
                         </div>
                         ${authReps.length > 0 ? `<div class="mt-2 pt-2 border-t border-slate-200/70 text-[11px] text-slate-600"><span class="font-bold text-slate-700">Authorised Rep(s):</span> ${authReps.map(r => escapeHtml(r.fullName || r.name || 'Rep')).join(', ')}</div>` : ''}
@@ -1962,7 +1985,7 @@
                                 <p class="text-[11px] text-slate-400">Shareholding breakdown, capital structure, and KYC documents</p>
                             </div>
                             <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                                ${shareCap.ordinaryShares || shareCap.ordinaryAmount ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">${escapeHtml(shareCap.currency || 'SGD')} ${escapeHtml(String(shareCap.ordinaryAmount || 0))} (${escapeHtml(String(shareCap.ordinaryShares || 0))} shares)</span>` : ''}
+                                ${(shareCap.ordinaryShares || shareCap.totalShares || shareCap.ordinaryAmount || shareCap.totalAmount) ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">${escapeHtml(shareCap.currency || 'SGD')} ${escapeHtml(String(shareCap.ordinaryAmount ?? shareCap.totalAmount ?? 0))} (${escapeHtml(String(shareCap.ordinaryShares ?? shareCap.totalShares ?? 0))} shares)</span>` : ''}
                                 ${fyeVal ? `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold">FYE: ${escapeHtml(String(fyeVal))}</span>` : ''}
                             </div>
                         </div>
@@ -2318,16 +2341,18 @@
                         if (c.firstName) c.firstName = sanitizeApplicantText(c.firstName);
                         if (c.lastName) c.lastName = sanitizeApplicantText(c.lastName);
                     }
-                    if (Array.isArray(sanitizedPayload.data.directors)) {
-                        sanitizedPayload.data.directors.forEach(d => {
-                            if (d.name) d.name = sanitizeApplicantText(d.name);
-                        });
-                    }
-                    if (Array.isArray(sanitizedPayload.data.shareholders)) {
-                        sanitizedPayload.data.shareholders.forEach(s => {
-                            if (s.name) s.name = sanitizeApplicantText(s.name);
-                        });
-                    }
+                    ['directors', 'directorKycRecords', 'shareholders', 'shareholderKycRecords'].forEach(listKey => {
+                        if (Array.isArray(sanitizedPayload.data[listKey])) {
+                            sanitizedPayload.data[listKey].forEach(p => {
+                                if (p.name) p.name = sanitizeApplicantText(p.name);
+                                if (p.fullName) p.fullName = sanitizeApplicantText(p.fullName);
+                                if (p.passportName) p.passportName = sanitizeApplicantText(p.passportName);
+                                Object.keys(p).forEach(k => {
+                                    if (typeof p[k] === 'string' && p[k].startsWith('data:')) delete p[k];
+                                });
+                            });
+                        }
+                    });
                 }
                 if (sanitizedPayload.clientFirstName) sanitizedPayload.clientFirstName = sanitizeApplicantText(sanitizedPayload.clientFirstName);
                 if (sanitizedPayload.clientLastName) sanitizedPayload.clientLastName = sanitizeApplicantText(sanitizedPayload.clientLastName);
