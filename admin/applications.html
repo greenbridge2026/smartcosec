@@ -1693,6 +1693,107 @@
                 `;
             }).filter(Boolean).join("");
 
+            const dirRecords = Array.isArray(d.directorKycRecords) && d.directorKycRecords.length > 0
+                ? d.directorKycRecords
+                : (Array.isArray(d.directors) ? d.directors : []);
+            const shRecords = Array.isArray(d.shareholderKycRecords) && d.shareholderKycRecords.length > 0
+                ? d.shareholderKycRecords
+                : (Array.isArray(d.shareholders) ? d.shareholders : []);
+            const shareCap = d.shareCapital || {};
+            const fyeVal = d.fye || d.financialYearEnd || (d.fyeMonth && d.fyeDay ? `${d.fyeDay} ${d.fyeMonth}` : '');
+            const partyById = new Map();
+            dirRecords.forEach(x => { if (x && x.id) partyById.set(x.id, x); });
+            shRecords.forEach(x => {
+                if (x && x.id) partyById.set(x.id, x);
+                (Array.isArray(x?.authorizedReps) ? x.authorizedReps : []).forEach(r => { if (r && r.id) partyById.set(r.id, r); });
+            });
+            const contactNormEmail = String(contactEmail || '').trim().toLowerCase();
+            const contactNormName = String(rawFullName || '').trim().toLowerCase();
+            const contactLinkedParty = [...dirRecords, ...shRecords].find(p => {
+                if (!p) return false;
+                const pe = String(p.email || '').trim().toLowerCase();
+                const pn = String(p.fullName || p.name || '').trim().toLowerCase();
+                return (contactNormEmail && pe && pe === contactNormEmail) || (contactNormName && pn && pn === contactNormName);
+            }) || null;
+
+            const renderInlineDocBadges = (rec) => {
+                if (!rec || typeof rec !== 'object') return '';
+                if (rec.sameAsDirectorId) {
+                    const srcParty = partyById.get(rec.sameAsDirectorId);
+                    const srcName = rec.sameAsSourceName || srcParty?.fullName || srcParty?.name || rec.sameAsDirectorId;
+                    return `<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">✓ Same As ${escapeHtml(srcName)} • Existing documents reused (no duplicate upload)</div>`;
+                }
+                const links = [];
+                const addLink = (label, val) => {
+                    if (!val) return;
+                    const url = typeof val === 'string' ? val : (val.url || val.fileUrl || val.downloadUrl || '');
+                    const name = typeof val === 'string' ? label : (val.name || val.fileName || label);
+                    if (url) {
+                        links.push(`<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold hover:bg-blue-100">📄 ${escapeHtml(name)}</a>`);
+                    } else if (typeof val === 'object' && val.name) {
+                        links.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">✓ ${escapeHtml(val.name)}</span>`);
+                    }
+                };
+                addLink('ID / Passport', rec.idDocumentUrl || rec.passportUrl || (rec.idDocFileName ? { name: rec.idDocFileName } : ''));
+                addLink('Address Proof', rec.addressProofUrl || (rec.addressDocFileName ? { name: rec.addressDocFileName } : ''));
+                addLink('COI / BizFile', rec.coiUrl || '');
+                addLink('M&A / Constitution', rec.maUrl || (rec.maDocFileName ? { name: rec.maDocFileName } : ''));
+                addLink('Ownership Chart', rec.ownershipChartUrl || (rec.ownershipChartFileName ? { name: rec.ownershipChartFileName } : ''));
+                return links.length ? `<div class="flex flex-wrap gap-1.5 mt-2">${links.join('')}</div>` : '';
+            };
+
+            const directorsCollectedHtml = dirRecords.length > 0 ? dirRecords.map((dir, i) => {
+                const name = sanitizeApplicantText(dir.fullName || dir.name || `Director #${i + 1}`);
+                const idText = [dir.idType, dir.idNumber || dir.idNum].filter(Boolean).join(' ');
+                const addr = dir.residentialAddress || dir.address || dir.addr || [dir.addressStreet, dir.addressUnit, dir.addressPostalCode, dir.addressCountry].filter(Boolean).join(', ') || '—';
+                const phoneText = [dir.phoneCountryCode, dir.phoneNumber].filter(Boolean).join(' ') || dir.mobile || dir.phone || dir.phoneRaw || '—';
+                const roleLabel = dir.isNominee ? 'Nominee Director' : (dir.isForeign || dir.isLocalDirector === false || dir.slotType === 'foreign_director' ? 'Foreign Director' : 'Local Resident Director');
+                return `
+                    <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-extrabold text-slate-900">${escapeHtml(name)}</div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${escapeHtml(roleLabel)}</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                            <div><span class="text-slate-400">ID / Passport:</span> <strong>${escapeHtml(idText || '—')}</strong></div>
+                            <div><span class="text-slate-400">Nationality:</span> <strong>${escapeHtml(dir.nationality || '—')}</strong></div>
+                            <div><span class="text-slate-400">Email:</span> ${escapeHtml(dir.email || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(phoneText)}</div>
+                            <div class="sm:col-span-2"><span class="text-slate-400">Residential Address:</span> ${escapeHtml(addr)}</div>
+                        </div>
+                        ${renderInlineDocBadges(dir)}
+                    </div>
+                `;
+            }).join('') : `<div class="text-xs text-slate-400 italic">No director KYC details collected yet.</div>`;
+
+            const shareholdersCollectedHtml = shRecords.length > 0 ? shRecords.map((sh, i) => {
+                const name = sanitizeApplicantText(sh.fullName || sh.companyName || sh.name || `Shareholder #${i + 1}`);
+                const isCorp = String(sh.type || sh.slotType || '').toLowerCase().includes('corporate');
+                const pct = sh.sharePercentage != null ? sh.sharePercentage : (sh.sharePercent != null ? sh.sharePercent : '—');
+                const idText = sh.registrationNumber || sh.uen || sh.idNumber || sh.idNum || '—';
+                const addr = sh.registeredAddress || sh.residentialAddress || sh.address || sh.addr || [sh.addressStreet, sh.addressUnit, sh.addressPostalCode, sh.addressCountry].filter(Boolean).join(', ') || '—';
+                const phoneText = [sh.phoneCountryCode, sh.phoneNumber].filter(Boolean).join(' ') || sh.mobile || sh.phone || sh.phoneRaw || '—';
+                return `
+                    <div class="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/80 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-extrabold text-slate-900">${escapeHtml(name)}</div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isCorp ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-purple-50 text-purple-700 border border-purple-200'}">${isCorp ? 'Corporate' : 'Individual'}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(String(pct))}%</span>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                            <div><span class="text-slate-400">${isCorp ? 'UEN / Reg No:' : 'ID / Passport:'}</span> <strong>${escapeHtml(idText)}</strong></div>
+                            <div><span class="text-slate-400">${isCorp ? 'Jurisdiction:' : 'Nationality:'}</span> <strong>${escapeHtml(sh.countryOfIncorporation || sh.nationality || '—')}</strong></div>
+                            <div><span class="text-slate-400">Email:</span> ${escapeHtml(sh.email || '—')}</div>
+                            <div><span class="text-slate-400">Mobile:</span> ${escapeHtml(phoneText)}</div>
+                            <div class="sm:col-span-2"><span class="text-slate-400">Address:</span> ${escapeHtml(addr)}</div>
+                        </div>
+                        ${renderInlineDocBadges(sh)}
+                    </div>
+                `;
+            }).join('') : `<div class="text-xs text-slate-400 italic">No shareholder KYC details collected yet.</div>`;
+
             // Assemble clean, modern Content HTML
             const contentHtml = `
                 <div class="space-y-5">
@@ -1855,6 +1956,31 @@
                         </div>
                     </div>
 
+                    <!-- 4b. Collected Directors & Shareholders (Live Onboarding Sync) -->
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Collected Directors Details &amp; KYC (${dirRecords.length})</h4>
+                                <p class="text-[11px] text-slate-400">Latest director particulars and uploaded / reused documents</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${directorsCollectedHtml}</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Collected Shareholders &amp; Share Allocation (${shRecords.length})</h4>
+                                <p class="text-[11px] text-slate-400">Shareholding breakdown, capital structure, and KYC documents</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                ${(shareCap.ordinaryShares || shareCap.totalShares || shareCap.ordinaryAmount || shareCap.totalAmount) ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">${escapeHtml(shareCap.currency || 'SGD')} ${escapeHtml(String(shareCap.ordinaryAmount ?? shareCap.totalAmount ?? 0))} (${escapeHtml(String(shareCap.ordinaryShares ?? shareCap.totalShares ?? 0))} shares)</span>` : ''}
+                                ${fyeVal ? `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold">FYE: ${escapeHtml(String(fyeVal))}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${shareholdersCollectedHtml}</div>
+                    </div>
+
                     <!-- 5. Primary Applicant Particulars & Meta Card -->
                     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-4">
                         <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
@@ -1888,6 +2014,23 @@
                                 <div class="text-[10px] text-slate-400">${submissionDate}</div>
                             </div>
                         </div>
+                        ${contactLinkedParty ? `
+                            <div class="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="text-emerald-900 font-semibold">
+                                    ✓ Same as KYC Profile: <strong>${escapeHtml(contactLinkedParty.fullName || contactLinkedParty.name || contactFullName)}</strong> — Existing uploaded documents linked (no duplicate attachment required).
+                                </div>
+                                ${renderInlineDocBadges(contactLinkedParty)}
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-900">Client Uploaded Documents</h4>
+                                <p class="text-[11px] text-slate-400">Deduplicated KYC, ID, and address proof documents (reused Same-As parties linked without duplicate uploads)</p>
+                            </div>
+                        </div>
+                        <div id="admin-modal-collected-docs-list" class="text-xs text-slate-500">Loading client documents...</div>
                     </div>
 
                     <!-- 5. Real-Time AML, PEP & Sanctions Screening Card -->
@@ -1941,6 +2084,86 @@
             if (window.lucide) {
                 try { lucide.createIcons(); } catch (e) { }
             }
+            (async () => {
+                const listEl = document.getElementById('admin-modal-collected-docs-list');
+                if (!listEl) return;
+                try {
+                    const tok = JSON.parse(localStorage.getItem('admin_auth') || '{}').token || '';
+                    const hdrs = tok ? { 'Authorization': 'Bearer ' + tok } : {};
+                    const q = (app.userId || app.clientId) ? `clientId=${encodeURIComponent(app.userId || app.clientId)}` : `companyName=${encodeURIComponent(companyTitle)}`;
+                    const res = await fetch(`/api/documents?${q}`, { headers: hdrs });
+                    const apiDocs = res.ok ? await res.json() : [];
+                    const reusedBySource = new Map();
+                    const trackReuser = (rec, lbl) => {
+                        if (!rec || !rec.sameAsDirectorId) return;
+                        const arr = reusedBySource.get(rec.sameAsDirectorId) || [];
+                        arr.push(rec.fullName || rec.name || lbl);
+                        reusedBySource.set(rec.sameAsDirectorId, arr);
+                    };
+                    shRecords.forEach((sh, i) => {
+                        trackReuser(sh, `Shareholder #${i + 1}`);
+                        (Array.isArray(sh.authorizedReps) ? sh.authorizedReps : []).forEach((r, ri) => trackReuser(r, `Auth Rep #${ri + 1}`));
+                        (Array.isArray(sh.ubos) ? sh.ubos : []).forEach((u, ui) => trackReuser(u, `UBO #${ui + 1}`));
+                    });
+                    if (contactLinkedParty?.id) {
+                        trackReuser({ sameAsDirectorId: contactLinkedParty.id, fullName: `Applicant Contact (${contactFullName})` }, 'Applicant Contact');
+                    }
+                    const dedupMap = new Map();
+                    const addUnique = (item) => {
+                        const k = String(item.dedupKey || item.title || '').trim().toLowerCase();
+                        if (k && !dedupMap.has(k)) dedupMap.set(k, item);
+                    };
+                    if (Array.isArray(apiDocs)) {
+                        apiDocs.forEach(doc => addUnique({
+                            dedupKey: `${doc.sourcePartyId || ''}::${doc.fileName || doc.name || doc.title}`,
+                            title: doc.name || doc.title || 'Document',
+                            category: doc.category || 'KYC',
+                            status: String(doc.status || 'Pending'),
+                            fileUrl: doc.id && !String(doc.id).startsWith('kyc-doc-') ? `/api/documents/${doc.id}/view` : (doc.file || ''),
+                            reusedBy: doc.sourcePartyId ? (reusedBySource.get(doc.sourcePartyId) || []) : []
+                        }));
+                    }
+                    const addPartyDocs = (rec, roleTag) => {
+                        if (!rec || rec.sameAsDirectorId) return;
+                        const pName = rec.fullName || rec.name || roleTag;
+                        [
+                            ['ID / Passport', rec.idDocFileName, rec.idDocumentUrl || ''],
+                            ['Address Proof', rec.addressDocFileName, rec.addressProofUrl || ''],
+                            ['M&A / Constitution', rec.maDocFileName, rec.maUrl || ''],
+                            ['Ownership Chart', rec.ownershipChartFileName, rec.ownershipChartUrl || '']
+                        ].forEach(([lbl, fname, url]) => {
+                            if (!fname && !url) return;
+                            addUnique({
+                                dedupKey: `${rec.id || pName}::${fname || lbl}`,
+                                title: `${pName} - ${lbl}${fname ? ' (' + fname + ')' : ''}`,
+                                category: roleTag,
+                                status: 'Uploaded',
+                                fileUrl: url || '',
+                                reusedBy: rec.id ? (reusedBySource.get(rec.id) || []) : []
+                            });
+                        });
+                    };
+                    dirRecords.forEach((dRec, i) => addPartyDocs(dRec, `Director #${i + 1}`));
+                    shRecords.forEach((sRec, i) => addPartyDocs(sRec, `Shareholder #${i + 1}`));
+                    const docs = Array.from(dedupMap.values());
+                    if (!docs.length) {
+                        listEl.innerHTML = `<div class="text-xs text-slate-400 italic">No uploaded client documents found yet.</div>`;
+                        return;
+                    }
+                    listEl.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">` + docs.map(doc => `
+                        <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(doc.title)}</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(doc.category)} • <span class="font-bold">${escapeHtml(doc.status)}</span></div>
+                                ${doc.reusedBy && doc.reusedBy.length ? `<div class="text-[10px] text-emerald-700 font-semibold mt-1">Shared (Same As): ${escapeHtml(doc.reusedBy.join(', '))}</div>` : ''}
+                            </div>
+                            ${doc.fileUrl ? `<a href="${escapeHtml(doc.fileUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0">View</a>` : ''}
+                        </div>
+                    `).join('') + `</div>`;
+                } catch (e) {
+                    listEl.innerHTML = `<div class="text-xs text-slate-400 italic">Unable to load client documents.</div>`;
+                }
+            })();
         }
 
         window.retriggerClientEmail = async function (appId, btn) {

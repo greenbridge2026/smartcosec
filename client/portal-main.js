@@ -7351,10 +7351,16 @@ function renderBilling(container) {
     const deferredPreAcra = ob && ob.paymentDecision === 'COLLECT_LATER';
     const totalPending = (state.invoices || [])
         .filter(inv => String(inv.status || '').toLowerCase() !== 'paid')
-        .reduce((sum, inv) => sum + (parseFloat(inv.totalAmount) || parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0), 0);
+        .reduce((sum, inv) => sum + (inv.totalAmount != null ? Number(inv.totalAmount) : (parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0)), 0);
     const totalPaid = (state.invoices || [])
         .filter(inv => String(inv.status || '').toLowerCase() === 'paid')
-        .reduce((sum, inv) => sum + (parseFloat(inv.totalAmount) || parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0), 0);
+        .reduce((sum, inv) => sum + (inv.totalAmount != null ? Number(inv.totalAmount) : (parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0)), 0);
+
+    const obOrig = Number(ob?.paymentOriginalAmount || 0);
+    const obDisc = Number(ob?.paymentDiscountAmount || 0);
+    const obFinal = Number(ob?.paymentTotalAmount || 0);
+    const obCur = ob?.paymentCurrency || 'SGD';
+    const obDiscLabel = ob?.paymentDiscountLabel || (ob?.paymentDiscountType === 'percentage' ? `Discount (${ob?.paymentDiscountValue || 0}%)` : 'Discount');
 
     const preAcraCard = pendingPreAcra ? `
         <div class="premium-card border-2 border-amber-300 bg-amber-50/60 p-6 space-y-4">
@@ -7365,8 +7371,10 @@ function renderBilling(container) {
                     <p class="text-xs text-slate-600 mt-0.5">${ob.paymentNotes ? ob.paymentNotes : 'Your documents are approved. Complete this payment so our team can proceed with official ACRA company registration.'}</p>
                 </div>
                 <div class="text-right">
-                    <div class="text-[10px] font-bold text-slate-500 uppercase">Total Due</div>
-                    <div class="text-2xl font-extrabold text-slate-900">${ob.paymentCurrency || 'SGD'} ${Number(ob.paymentTotalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                    ${obDisc > 0 ? `<div class="text-[11px] font-semibold text-slate-500">Original: <span class="line-through">${obCur} ${obOrig.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                    <div class="text-[11px] font-bold text-emerald-700">${obDiscLabel}: -${obCur} ${obDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>` : ''}
+                    <div class="text-[10px] font-bold text-slate-500 uppercase mt-0.5">Final Payable</div>
+                    <div class="text-2xl font-extrabold text-slate-900">${obCur} ${obFinal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                 </div>
             </div>
             <div class="bg-white rounded-xl border border-amber-200 overflow-hidden">
@@ -7383,10 +7391,17 @@ function renderBilling(container) {
                             <tr>
                                 <td class="px-4 py-2.5 font-bold text-slate-900">${it.serviceName || 'Service'}</td>
                                 <td class="px-4 py-2.5 text-slate-500">${it.description || '—'}</td>
-                                <td class="px-4 py-2.5 font-bold text-slate-900 text-right">${ob.paymentCurrency || 'SGD'} ${Number(it.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                <td class="px-4 py-2.5 font-bold text-slate-900 text-right">${obCur} ${Number(it.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             </tr>
                         `).join('')}
                     </tbody>
+                    ${obDisc > 0 ? `
+                        <tfoot class="bg-slate-50/80 border-t border-slate-200 text-xs">
+                            <tr><td colspan="2" class="px-4 py-2 text-slate-600 font-semibold">Original Price</td><td class="px-4 py-2 text-right font-semibold text-slate-700">${obCur} ${obOrig.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                            <tr class="text-emerald-700"><td colspan="2" class="px-4 py-2 font-semibold">${obDiscLabel}</td><td class="px-4 py-2 text-right font-bold">-${obCur} ${obDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                            <tr class="font-extrabold text-slate-900"><td colspan="2" class="px-4 py-2.5">Final Payable Amount</td><td class="px-4 py-2.5 text-right text-blue-700">${obCur} ${obFinal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                        </tfoot>
+                    ` : ''}
                 </table>
             </div>
             <div class="flex justify-end">
@@ -7399,7 +7414,7 @@ function renderBilling(container) {
         <div class="premium-card border border-emerald-200 bg-emerald-50/60 p-5 flex items-center justify-between gap-4">
             <div>
                 <div class="text-xs font-extrabold text-emerald-800 uppercase">Payment Confirmed</div>
-                <div class="text-sm font-bold text-slate-900 mt-0.5">Your payment of ${ob.paymentCurrency || 'SGD'} ${Number(ob.paymentTotalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been received. Your application is cleared for ACRA registration.</div>
+                <div class="text-sm font-bold text-slate-900 mt-0.5">Your payment of ${obCur} ${obFinal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${obDisc > 0 ? ` (Original ${obCur} ${obOrig.toFixed(2)}, Discount -${obCur} ${obDisc.toFixed(2)})` : ''} has been received. Your application is cleared for ACRA registration.</div>
             </div>
             <span class="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase bg-emerald-600 text-white shrink-0">Ready for ACRA</span>
         </div>
@@ -7463,8 +7478,16 @@ function renderBilling(container) {
                             <tr><td colspan="6" class="px-8 py-8 text-center text-sm text-slate-400">No invoices yet.</td></tr>
                         ` : (state.invoices || []).map(inv => {
                             const isPaid = String(inv.status || '').toLowerCase() === 'paid';
+                            const cur = inv.currency || 'SGD';
+                            const origAmt = Number(inv.originalAmount || 0);
+                            const discAmt = Number(inv.discountAmount || 0);
+                            const finAmt = inv.totalAmount != null ? Number(inv.totalAmount) : (parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0);
+                            const discLbl = inv.discountLabel || (inv.discountType === 'percentage' ? `Discount (${inv.discountValue || 0}%)` : 'Discount');
                             const itemLines = Array.isArray(inv.items) && inv.items.length > 0
-                                ? `<div class="text-[11px] text-slate-400 mt-1">${inv.items.map(it => `${it.serviceName}: ${inv.currency || 'SGD'} ${Number(it.amount || 0).toFixed(2)}`).join(' • ')}</div>`
+                                ? `<div class="text-[11px] text-slate-400 mt-1">${inv.items.map(it => `${it.serviceName}: ${cur} ${Number(it.amount || 0).toFixed(2)}`).join(' • ')}</div>`
+                                : '';
+                            const discBreakdownHtml = discAmt > 0
+                                ? `<div class="text-[11px] text-slate-500 font-normal">Orig: ${cur} ${origAmt.toFixed(2)}</div><div class="text-[11px] text-emerald-700 font-semibold">${discLbl}: -${cur} ${discAmt.toFixed(2)}</div>`
                                 : '';
                             return `
                             <tr class="hover:bg-slate-50/30 transition-colors">
@@ -7474,7 +7497,10 @@ function renderBilling(container) {
                                     ${itemLines}
                                 </td>
                                 <td class="px-8 py-6 text-sm text-slate-500">${inv.date || '—'}</td>
-                                <td class="px-8 py-6 font-bold text-slate-900">${inv.amount || `${inv.currency || 'SGD'} ${Number(inv.totalAmount || 0).toFixed(2)}`}</td>
+                                <td class="px-8 py-6 font-bold text-slate-900">
+                                    ${discBreakdownHtml}
+                                    <div>${inv.amount || `${cur} ${finAmt.toFixed(2)}`}</div>
+                                </td>
                                 <td class="px-8 py-6 text-center">
                                     <span class="px-3 py-1 rounded-full text-[10px] font-bold uppercase ${isPaid ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-amber-50 text-amber-600 border border-amber-100'}">${inv.status || 'Pending'}</span>
                                 </td>

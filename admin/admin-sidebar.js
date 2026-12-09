@@ -1712,7 +1712,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (window._adminNotifications && Array.isArray(window._adminNotifications)) {
                 const notifMsgUnread = window._adminNotifications.filter(n =>
-                    n.type === 'message' && (!n.readBy || !n.readBy.includes(adminId))
+                    n.type === 'message' && (!n.readBy || !n.readBy.some(k => adminKeys.includes(k)))
                 ).length;
                 if (notifMsgUnread > count) {
                     count = notifMsgUnread;
@@ -1744,6 +1744,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch(`/api/notifications?clientId=${encodeURIComponent(adminId)}&role=admin`);
             if (res.ok) {
                 const data = await res.json();
+                const fetched = Array.isArray(data) ? data : (Array.isArray(data?.notifications) ? data.notifications : []);
+                const existing = Array.isArray(window._adminNotifications) ? window._adminNotifications : [];
                 const allList = [...fetched, ...existing].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                 const seenIds = new Set();
                 const seenTaskKeys = new Set();

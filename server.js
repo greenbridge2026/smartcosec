@@ -868,12 +868,221 @@ app.get('/api/dashboard', (req, res) => {
     });
 });
 
+const overlayOnboardingKycOnData = (db, reqDoc, baseData) => {
+    const d = { ...(baseData || {}) };
+    if (!reqDoc) return d;
+    const usrEmail = String(d.contact?.email || '').trim().toLowerCase();
+    const ob = (db.onboarding || []).find(o =>
+        (reqDoc.userId && o.clientId === reqDoc.userId) ||
+        (usrEmail && o.clientEmail && String(o.clientEmail).trim().toLowerCase() === usrEmail)
+    );
+    const kyc = ob?.dynamicSteps?.kyc_v2?.data;
+    if (kyc && typeof kyc === 'object') {
+        const kycTs = Number(ob.updatedAt || 0);
+        const reqTs = Number(reqDoc.updatedAt || 0);
+        if (kyc._structureEditedInPortal || kycTs >= reqTs) {
+            const keys = [
+                'localDirectors', 'foreignDirectors', 'individualShareholders', 'corporateShareholders',
+                'needNomineeDirector', 'directorKycRecords', 'shareholderKycRecords',
+                'shareCapital', 'financialYearEnd', 'hasNomineeShareholders', 'nomineeShareholderEntries',
+                'hasAdditionalControllers', 'additionalControllers', 'alternativeCompanyName1', 'alternativeCompanyName2',
+                '_structureEditedInPortal', 'kycSubmissionRef', 'kycSubmittedAt'
+            ];
+            keys.forEach(k => {
+                if (kyc[k] !== undefined) d[k] = kyc[k];
+            });
+            if (kyc.financialYearEnd) d.fye = kyc.financialYearEnd;
+            if (kyc.contact && typeof kyc.contact === 'object') d.contact = { ...(d.contact || {}), ...kyc.contact };
+            if (Array.isArray(kyc.directorKycRecords)) d.directors = kyc.directorKycRecords;
+            if (Array.isArray(kyc.shareholderKycRecords)) d.shareholders = kyc.shareholderKycRecords;
+        }
+    }
+    return d;
+};
+
+const syncKycStateToDb = (db, ob, kycData, opts = {}) => {
+    if (!db || !kycData || typeof kycData !== 'object') return;
+    const nowTs = Date.now();
+    const obEmail = String(ob?.clientEmail || kycData?.contact?.email || '').trim().toLowerCase();
+    const obClientId = ob?.clientId || '';
+
+    if (ob) {
+        if (!ob.dynamicSteps) ob.dynamicSteps = {};
+        ob.dynamicSteps.kyc_v2 = {
+            key: 'kyc_v2',
+            title: 'KYC V2',
+            status: opts.status || ob.dynamicSteps?.kyc_v2?.status || 'in_progress',
+            data: kycData,
+            documents: ob.dynamicSteps?.kyc_v2?.documents || []
+        };
+        if (Array.isArray(kycData.directorKycRecords)) {
+            if (!ob.step2DirectorDetails) ob.step2DirectorDetails = { key: 'director_details', title: 'Director Details', status: 'in_progress', data: {}, documents: [] };
+            ob.step2DirectorDetails.data = { list: kycData.directorKycRecords };
+            if (opts.status) ob.step2DirectorDetails.status = opts.status;
+        }
+        if (kycData.shareCapital) {
+            const cap = kycData.shareCapital;
+            if (!ob.stepShareCapital) ob.stepShareCapital = { key: 'share_capital', title: 'Share Capital Details', status: 'in_progress', data: {}, documents: [] };
+            ob.stepShareCapital.data = {
+                ...ob.stepShareCapital.data,
+                currencies: [{
+                    currency: cap.currency || 'SGD',
+                    shareClass: cap.shareClass || 'Ordinary',
+                    numberOfShares: String((Number(cap.totalShares) || 0) + (Number(cap.preferenceShares) || 0)),
+                    shareCapitalAmount: String((Number(cap.totalAmount) || 0) + (Number(cap.preferenceAmount) || 0)),
+                    paidUpShareCapital: String((Number(cap.totalAmount) || 0) + (Number(cap.preferenceAmount) || 0))
+                }]
+            };
+            if (opts.status) ob.stepShareCapital.status = opts.status;
+        }
+        if (Array.isArray(kycData.shareholderKycRecords)) {
+            const indList = kycData.shareholderKycRecords.filter(s => s.slotType !== 'corporate_shareholder' && s.type !== 'corporate');
+            const corpList = kycData.shareholderKycRecords.filter(s => s.slotType === 'corporate_shareholder' || s.type === 'corporate');
+            if (!ob.step3IndividualShareholder) ob.step3IndividualShareholder = { key: 'individual_shareholder', title: 'Individual Shareholder Details', status: 'in_progress', data: {}, documents: [] };
+            ob.step3IndividualShareholder.data = { list: indList };
+            if (!ob.step4CorporateShareholder) ob.step4CorporateShareholder = { key: 'corporate_shareholder', title: 'Corporate Shareholder Details', status: 'in_progress', data: {}, documents: [] };
+            ob.step4CorporateShareholder.data = { list: corpList };
+            if (opts.status) {
+                ob.step3IndividualShareholder.status = opts.status;
+                ob.step4CorporateShareholder.status = opts.status;
+            }
+        }
+        if (kycData.financialYearEnd !== undefined || kycData.declarationConfirmed !== undefined) {
+            if (!ob.step7FinalDeclaration) ob.step7FinalDeclaration = { key: 'final_declaration', title: 'Final Declaration & Consent', status: 'in_progress', data: {}, documents: [] };
+            ob.step7FinalDeclaration.data = {
+                ...ob.step7FinalDeclaration.data,
+                fyeDate: kycData.financialYearEnd,
+                confirmed: !!kycData.declarationConfirmed,
+                hasNomineeShareholders: !!kycData.hasNomineeShareholders,
+                nomineeShareholderEntries: kycData.nomineeShareholderEntries || [],
+                hasAdditionalControllers: !!kycData.hasAdditionalControllers,
+                additionalControllers: kycData.additionalControllers || []
+            };
+            if (opts.status) ob.step7FinalDeclaration.status = opts.status;
+        }
+        if (kycData.contact?.firstName || kycData.contact?.lastName) {
+            ob.clientName = [kycData.contact.firstName, kycData.contact.lastName].filter(Boolean).join(' ').trim() || ob.clientName;
+        }
+        if (kycData.contact?.email) {
+            ob.clientEmail = kycData.contact.email;
+        }
+    }
+
+    const reqDoc = (db.requirements || []).find(r =>
+        (opts.requirementId && (r.id === opts.requirementId || r.id === String(opts.requirementId).replace(/^APP-/, 'SRV-'))) ||
+        (obClientId && r.userId === obClientId) ||
+        (obEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === obEmail)
+    );
+    let structureChangedDesc = '';
+    if (reqDoc) {
+        if (!reqDoc.data) reqDoc.data = {};
+        const prevCounts = `${reqDoc.data.localDirectors ?? 1}/${reqDoc.data.foreignDirectors ?? 0}/${reqDoc.data.individualShareholders ?? 1}/${reqDoc.data.corporateShareholders ?? 0}`;
+        const syncKeys = [
+            'localDirectors', 'foreignDirectors', 'individualShareholders', 'corporateShareholders',
+            'needNomineeDirector', 'directorKycRecords', 'shareholderKycRecords',
+            'shareCapital', 'financialYearEnd', 'hasNomineeShareholders', 'nomineeShareholderEntries',
+            'hasAdditionalControllers', 'additionalControllers', 'alternativeCompanyName1', 'alternativeCompanyName2',
+            '_structureEditedInPortal', 'kycSubmissionRef', 'kycSubmittedAt'
+        ];
+        syncKeys.forEach(k => {
+            if (kycData[k] !== undefined) reqDoc.data[k] = kycData[k];
+        });
+        if (kycData.financialYearEnd) reqDoc.data.fye = kycData.financialYearEnd;
+        if (kycData.contact && typeof kycData.contact === 'object') {
+            reqDoc.data.contact = { ...(reqDoc.data.contact || {}), ...kycData.contact };
+        }
+        if (Array.isArray(kycData.directorKycRecords)) reqDoc.data.directors = kycData.directorKycRecords;
+        if (Array.isArray(kycData.shareholderKycRecords)) reqDoc.data.shareholders = kycData.shareholderKycRecords;
+        reqDoc.updatedAt = nowTs;
+
+        const nextCounts = `${reqDoc.data.localDirectors ?? 1}/${reqDoc.data.foreignDirectors ?? 0}/${reqDoc.data.individualShareholders ?? 1}/${reqDoc.data.corporateShareholders ?? 0}`;
+        if (prevCounts !== nextCounts) {
+            structureChangedDesc = `Shareholders/Directors updated (${reqDoc.data.localDirectors ?? 0} Local, ${reqDoc.data.foreignDirectors ?? 0} Foreign Directors · ${reqDoc.data.individualShareholders ?? 0} Individual, ${reqDoc.data.corporateShareholders ?? 0} Corporate Shareholders).`;
+        }
+    }
+
+    const appRec = (db.applications || []).find(a =>
+        (reqDoc && (a.id === reqDoc.id || a.rawId === reqDoc.id)) ||
+        (obClientId && a.clientId === obClientId)
+    );
+    if (appRec && reqDoc) {
+        appRec.data = { ...reqDoc.data };
+        appRec.clientFirstName = reqDoc.data?.contact?.firstName || appRec.clientFirstName;
+        appRec.clientLastName = reqDoc.data?.contact?.lastName || appRec.clientLastName;
+        appRec.clientEmail = reqDoc.data?.contact?.email || appRec.clientEmail;
+        appRec.clientPhone = reqDoc.data?.contact?.phone || appRec.clientPhone;
+        appRec.client = [appRec.clientFirstName, appRec.clientLastName].filter(Boolean).join(' ').trim() || appRec.client;
+        appRec.timestamp = nowTs;
+    }
+
+    if (structureChangedDesc) {
+        if (!db.notifications) db.notifications = [];
+        const coName = reqDoc?.data?.companyName || (Array.isArray(reqDoc?.data?.names) && reqDoc.data.names[0]) || ob?.clientName || 'Company';
+        db.notifications.unshift({
+            id: `notif-${nowTs}-${Math.random().toString(36).slice(2, 6)}-struct`,
+            clientId: 'admin',
+            targetRole: 'admin',
+            title: `Structure Updated: ${coName}`,
+            message: `${ob?.clientName || obEmail || 'Client'} updated structure during onboarding — ${structureChangedDesc}`,
+            type: 'ONBOARDING_UPDATED',
+            relatedId: reqDoc?.id || ob?.id || '',
+            link: reqDoc?.id ? `/admin/application-detail.html?id=${encodeURIComponent(reqDoc.id)}` : '/admin/applications.html',
+            priority: 'Info',
+            timestamp: nowTs,
+            readBy: []
+        });
+    }
+
+    // 5. Upsert KYC uploaded documents into db.documents WITHOUT duplicating Same-As links
+    if (!db.documents) db.documents = [];
+    const docClientId = obClientId || reqDoc?.userId || '';
+    const coNameForDocs = reqDoc?.data?.companyName || (Array.isArray(reqDoc?.data?.names) && reqDoc.data.names[0]) || ob?.clientName || 'Company';
+    const upsertPartyDoc = (rec, roleTag) => {
+        if (!rec || !docClientId) return;
+        if (rec.sameAsDirectorId) return; // Same As reuses source document; do not duplicate
+        const personName = rec.fullName || rec.name || roleTag;
+        const fields = [
+            ['id', rec.idDocFileName, rec.idDocPreviewUrl || rec.idDocumentUrl, 'ID / Passport'],
+            ['addr', rec.addressDocFileName, rec.addressDocPreviewUrl || rec.addressProofUrl, 'Address Proof'],
+            ['ma', rec.maDocFileName, rec.maDocPreviewUrl || rec.maUrl, 'M&A / Constitution'],
+            ['chart', rec.ownershipChartFileName, rec.ownershipChartPreviewUrl || rec.ownershipChartUrl, 'Ownership Chart']
+        ];
+        fields.forEach(([fk, fName, fUrl, fLabel]) => {
+            if (!fName) return;
+            const docId = `kyc-doc-${docClientId}-${rec.id || roleTag}-${fk}`;
+            const existingIdx = db.documents.findIndex(x => x.id === docId);
+            const docObj = {
+                id: docId,
+                clientId: docClientId,
+                companyName: coNameForDocs,
+                title: `${personName} - ${fLabel} (${fName})`,
+                name: `${personName} - ${fLabel} (${fName})`,
+                fileName: fName,
+                category: 'KYC & Identity',
+                subFolder: roleTag,
+                status: 'Pending Review',
+                file: fUrl && !String(fUrl).startsWith('data:') ? fUrl : '',
+                uploadDate: new Date(nowTs).toISOString().split('T')[0],
+                sourcePartyId: rec.id || ''
+            };
+            if (existingIdx >= 0) db.documents[existingIdx] = { ...db.documents[existingIdx], ...docObj };
+            else db.documents.unshift(docObj);
+        });
+    };
+    (kycData.directorKycRecords || []).forEach(r => upsertPartyDoc(r, 'Directors'));
+    (kycData.shareholderKycRecords || []).forEach(r => {
+        upsertPartyDoc(r, 'Shareholders');
+        (r.authorizedReps || []).forEach(rep => upsertPartyDoc(rep, 'Authorised Reps'));
+        (r.ubos || []).forEach(ubo => upsertPartyDoc(ubo, 'UBOs'));
+    });
+};
+
 const buildMergedApplications = (db) => {
     const out = [];
     const seenKeys = new Set();
 
     (db.requirements || []).forEach(r => {
-        const d = r.data || {};
+        const d = overlayOnboardingKycOnData(db, r, r.data || {});
         const co = (d.companyName && String(d.companyName).trim()) || (Array.isArray(d.names) && d.names[0]) || d.proposedCompanyName || '';
         if (!co && !d.contact?.email) return;
         const srv = (db.services || []).find(s => s.serviceId === r.id && (!co || s.companyName === co))
@@ -907,6 +1116,22 @@ const buildMergedApplications = (db) => {
             timestamp: r.updatedAt || r.createdAt || Date.now(),
             applicationType: 'INCORPORATION',
             isMigrated: false,
+            paymentDecision: r.paymentDecision || 'NOT_SET',
+            paymentStatus: r.paymentStatus || 'NOT_REQUIRED',
+            acraFilingStatus: r.acraFilingStatus || 'PENDING_REVIEW',
+            paymentCurrency: r.paymentCurrency || 'SGD',
+            paymentOriginalAmount: r.paymentOriginalAmount ?? r.paymentTotalAmount ?? 0,
+            paymentDiscountType: r.paymentDiscountType || 'none',
+            paymentDiscountValue: r.paymentDiscountValue ?? 0,
+            paymentDiscountAmount: r.paymentDiscountAmount ?? 0,
+            paymentDiscountLabel: r.paymentDiscountLabel || '',
+            paymentTotalAmount: r.paymentTotalAmount ?? 0,
+            paymentItems: r.paymentItems || [],
+            paymentInvoiceId: r.paymentInvoiceId || null,
+            paymentNotes: r.paymentNotes || '',
+            paymentDecidedBy: r.paymentDecidedBy || '',
+            paymentMethod: r.paymentMethod || '',
+            paymentReference: r.paymentReference || '',
             data: {
                 ...d,
                 names: Array.isArray(d.names) && d.names.length > 0 ? d.names : (co ? [co] : [])
@@ -1005,7 +1230,23 @@ app.get('/api/admin/applications/:id', (req, res) => {
                 assignedStaffName: (srv && srv.assignedStaff) || 'Unassigned',
                 status: (reqDoc && reqDoc.status) || (srv && srv.status) || 'under review',
                 priority: (srv && srv.priority) || 'Normal',
-                data: d
+                paymentDecision: reqDoc?.paymentDecision || 'NOT_SET',
+                paymentStatus: reqDoc?.paymentStatus || 'NOT_REQUIRED',
+                acraFilingStatus: reqDoc?.acraFilingStatus || 'PENDING_REVIEW',
+                paymentCurrency: reqDoc?.paymentCurrency || 'SGD',
+                paymentOriginalAmount: reqDoc?.paymentOriginalAmount ?? reqDoc?.paymentTotalAmount ?? 0,
+                paymentDiscountType: reqDoc?.paymentDiscountType || 'none',
+                paymentDiscountValue: reqDoc?.paymentDiscountValue ?? 0,
+                paymentDiscountAmount: reqDoc?.paymentDiscountAmount ?? 0,
+                paymentDiscountLabel: reqDoc?.paymentDiscountLabel || '',
+                paymentTotalAmount: reqDoc?.paymentTotalAmount ?? 0,
+                paymentItems: reqDoc?.paymentItems || [],
+                paymentInvoiceId: reqDoc?.paymentInvoiceId || null,
+                paymentNotes: reqDoc?.paymentNotes || '',
+                paymentDecidedBy: reqDoc?.paymentDecidedBy || '',
+                paymentMethod: reqDoc?.paymentMethod || '',
+                paymentReference: reqDoc?.paymentReference || '',
+                data: overlayOnboardingKycOnData(db, reqDoc, d)
             };
         }
     }
@@ -1490,8 +1731,15 @@ app.get('/api/notifications', (req, res) => {
     const email = req.query.email ? String(req.query.email).trim().toLowerCase() : '';
     const role = req.query.role ? String(req.query.role).trim().toLowerCase() : '';
     let filtered = db.notifications || [];
-    if (role === 'admin') {
-        filtered = filtered.filter(n => n.clientId === 'admin' || n.clientId === 'all' || n.targetRole === 'admin');
+    if (role === 'admin' || role === 'staff') {
+        filtered = filtered.filter(n =>
+            n.clientId === 'admin' ||
+            n.clientId === 'staff' ||
+            n.clientId === 'staff-admin' ||
+            n.clientId === 'all' ||
+            n.targetRole === 'admin' ||
+            n.targetRole === 'staff'
+        );
     } else if (clientId) {
         const matchedUser = (db.users || []).find(u => u.id === clientId || (email && u.email && u.email.toLowerCase() === email));
         const userEmail = (matchedUser && matchedUser.email ? matchedUser.email.toLowerCase() : email);
@@ -1504,7 +1752,32 @@ app.get('/api/notifications', (req, res) => {
             (userEmail && n.clientEmail && String(n.clientEmail).trim().toLowerCase() === userEmail)
         );
     }
+    filtered = [...filtered].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     res.json(filtered);
+});
+
+app.post('/api/notifications', (req, res) => {
+    const db = getDb();
+    const body = req.body || {};
+    if (!db.notifications) db.notifications = [];
+    const nowTs = Date.now();
+    const notif = {
+        id: body.id || `notif-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+        clientId: body.clientId || 'admin',
+        clientEmail: body.clientEmail || '',
+        targetRole: body.targetRole || ((body.clientId === 'admin' || body.clientId === 'staff-admin') ? 'admin' : ''),
+        title: body.title || 'Notification',
+        message: body.message || '',
+        type: body.type || 'info',
+        relatedId: body.relatedId || '',
+        link: body.link || '',
+        priority: body.priority || 'Info',
+        timestamp: body.timestamp || nowTs,
+        readBy: Array.isArray(body.readBy) ? body.readBy : []
+    };
+    db.notifications.unshift(notif);
+    saveDb(db);
+    res.status(201).json(notif);
 });
 
 app.post('/api/notifications/read', (req, res) => {
@@ -1543,8 +1816,217 @@ app.post('/api/notifications/read-all', (req, res) => {
 // GET /api/clients/:id/invoices
 app.get('/api/clients/:id/invoices', (req, res) => {
     const db = getDb();
-    const clientInvoices = (db.invoices || []).filter(i => i.clientId === req.params.id);
+    const id = String(req.params.id || '').trim();
+    const matchedUser = (db.users || []).find(u => u.id === id);
+    const matchedClient = (db.clients || []).find(c => c.clientId === id || c.id === id || (matchedUser && c.email && matchedUser.email && c.email.toLowerCase() === matchedUser.email.toLowerCase()));
+    const allowedIds = new Set([id]);
+    if (matchedUser?.id) allowedIds.add(matchedUser.id);
+    if (matchedClient?.clientId) allowedIds.add(matchedClient.clientId);
+    const clientInvoices = (db.invoices || []).filter(i => allowedIds.has(String(i.clientId || '')));
     res.json(clientInvoices);
+});
+
+const applyMockPaymentDecision = (db, reqDoc, ob, body) => {
+    const decision = String(body.decision || '').trim().toUpperCase();
+    if (decision !== 'COLLECT_NOW' && decision !== 'COLLECT_LATER') {
+        return { error: 'decision must be COLLECT_NOW or COLLECT_LATER', status: 400 };
+    }
+    const now = Date.now();
+    const decidedBy = body.decidedBy || 'Management';
+    const notes = body.notes || '';
+    const applyFields = (target, fields) => { if (target) Object.assign(target, fields); };
+
+    if (decision === 'COLLECT_LATER') {
+        const fields = {
+            paymentDecision: 'COLLECT_LATER',
+            paymentStatus: 'DEFERRED',
+            acraFilingStatus: 'READY_FOR_ACRA',
+            paymentNotes: notes,
+            paymentDecidedBy: decidedBy,
+            paymentDecidedAt: now,
+            updatedAt: now
+        };
+        applyFields(reqDoc, fields);
+        applyFields(ob, fields);
+        return { ok: true, payload: reqDoc || ob };
+    }
+
+    const currency = String(body.currency || 'SGD').trim() || 'SGD';
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const items = rawItems
+        .map(it => ({
+            id: 'pi-' + Math.random().toString(36).slice(2, 8),
+            serviceName: String(it.serviceName || '').trim(),
+            description: String(it.description || '').trim(),
+            amount: Math.max(0, Number(it.amount) || 0)
+        }))
+        .filter(it => it.serviceName && it.amount > 0);
+
+    if (!items.length) return { error: 'Please configure at least one service with a positive amount.', status: 400 };
+
+    const round2 = n => Math.round(n * 100) / 100;
+    const originalAmount = round2(items.reduce((s, it) => s + it.amount, 0));
+    let discountType = String(body.discountType || 'none').trim().toLowerCase();
+    if (discountType !== 'percentage' && discountType !== 'fixed') discountType = 'none';
+    let discountValue = Math.max(0, Number(body.discountValue) || 0);
+    const discountLabel = String(body.discountLabel || '').trim();
+    let discountAmount = 0;
+    if (discountType === 'percentage') {
+        discountValue = Math.min(100, discountValue);
+        discountAmount = round2(originalAmount * (discountValue / 100));
+    } else if (discountType === 'fixed') {
+        discountAmount = round2(Math.min(originalAmount, discountValue));
+    }
+    discountAmount = Math.max(0, Math.min(originalAmount, discountAmount));
+    const finalPayable = round2(Math.max(0, originalAmount - discountAmount));
+
+    if (!db.invoices) db.invoices = [];
+    const existingInvId = reqDoc?.paymentInvoiceId || ob?.paymentInvoiceId;
+    let inv = existingInvId ? db.invoices.find(i => i.id === existingInvId) : null;
+    if (!inv || String(inv.status || '').toLowerCase() === 'paid') {
+        inv = { id: 'INV-' + now.toString().slice(-6) };
+        db.invoices.unshift(inv);
+    }
+    const clientId = reqDoc?.userId || ob?.clientId || '';
+    Object.assign(inv, {
+        clientId,
+        requirementId: reqDoc?.id || '',
+        onboardingId: ob?.id || '',
+        currency,
+        originalAmount,
+        discountType,
+        discountValue,
+        discountAmount,
+        discountLabel,
+        totalAmount: finalPayable,
+        amount: `${currency} ${finalPayable.toFixed(2)}`,
+        status: 'Pending',
+        date: new Date(now).toISOString().split('T')[0],
+        dueDate: body.dueDate || new Date(now + 7 * 86400000).toISOString().split('T')[0],
+        description: items.map(it => it.serviceName).join(', '),
+        items,
+        notes,
+        createdBy: decidedBy
+    });
+
+    const fields = {
+        paymentDecision: 'COLLECT_NOW',
+        paymentStatus: 'PENDING',
+        acraFilingStatus: 'AWAITING_PAYMENT',
+        paymentCurrency: currency,
+        paymentOriginalAmount: originalAmount,
+        paymentDiscountType: discountType,
+        paymentDiscountValue: discountValue,
+        paymentDiscountAmount: discountAmount,
+        paymentDiscountLabel: discountLabel,
+        paymentTotalAmount: finalPayable,
+        paymentItems: items,
+        paymentInvoiceId: inv.id,
+        paymentNotes: notes,
+        paymentDecidedBy: decidedBy,
+        paymentDecidedAt: now,
+        updatedAt: now
+    };
+    applyFields(reqDoc, fields);
+    applyFields(ob, fields);
+
+    if (clientId) {
+        if (!db.notifications) db.notifications = [];
+        const discPart = discountAmount > 0 ? ` (Original: ${currency} ${originalAmount.toFixed(2)}, Discount: -${currency} ${discountAmount.toFixed(2)})` : '';
+        db.notifications.unshift({
+            id: `notif-${now}-${Math.random().toString(36).slice(2, 6)}-pay`,
+            clientId,
+            title: 'Payment Required Before ACRA Registration',
+            message: `Please complete payment of ${currency} ${finalPayable.toFixed(2)}${discPart} in Billing & Invoices.`,
+            type: 'billing',
+            relatedId: inv.id,
+            link: '/client/portal.html?tab=billing',
+            priority: 'Action Required',
+            timestamp: now,
+            readBy: []
+        });
+    }
+
+    return { ok: true, payload: reqDoc || ob, invoice: inv };
+};
+
+app.post(['/api/admin/applications/:id/payment-decision', '/api/applications/:id/payment-decision'], (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    const appRec = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (!reqDoc && !appRec) return res.status(404).json({ error: 'Application not found' });
+    const uid = reqDoc?.userId || appRec?.clientId || '';
+    const ob = uid ? (db.onboarding || []).find(o => o.clientId === uid) : null;
+    const result = applyMockPaymentDecision(db, reqDoc || appRec, ob, req.body || {});
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    saveDb(db);
+    res.json(result.payload);
+});
+
+app.post('/api/onboarding/:id/payment-decision', (req, res) => {
+    const db = getDb();
+    const ob = (db.onboarding || []).find(o => o.id === req.params.id);
+    if (!ob) return res.status(404).json({ error: 'Onboarding record not found' });
+    const reqDoc = (db.requirements || []).find(r => r.userId === ob.clientId);
+    const result = applyMockPaymentDecision(db, reqDoc, ob, req.body || {});
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    saveDb(db);
+    res.json(ob);
+});
+
+app.post(['/api/admin/applications/:id/payment-confirm', '/api/applications/:id/payment-confirm', '/api/onboarding/:id/payment-confirm'], (req, res) => {
+    const db = getDb();
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const isOb = req.path.includes('/api/onboarding/');
+    const ob = isOb ? (db.onboarding || []).find(o => o.id === rawId) : null;
+    const reqDoc = isOb
+        ? (ob ? (db.requirements || []).find(r => r.userId === ob.clientId) : null)
+        : (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    const linkedOb = ob || (reqDoc ? (db.onboarding || []).find(o => o.clientId === reqDoc.userId) : null);
+    if (!reqDoc && !linkedOb) return res.status(404).json({ error: 'Record not found' });
+
+    const now = Date.now();
+    const body = req.body || {};
+    const fields = {
+        paymentStatus: 'PAID',
+        paymentPaidAt: now,
+        paymentMethod: body.paymentMethod || 'Confirmed',
+        paymentReference: body.paymentReference || '',
+        acraFilingStatus: 'READY_FOR_ACRA',
+        updatedAt: now
+    };
+    if (reqDoc) Object.assign(reqDoc, fields);
+    if (linkedOb) Object.assign(linkedOb, fields);
+
+    const invId = reqDoc?.paymentInvoiceId || linkedOb?.paymentInvoiceId;
+    if (invId && Array.isArray(db.invoices)) {
+        const inv = db.invoices.find(i => i.id === invId);
+        if (inv) {
+            inv.status = 'Paid';
+            inv.paidAt = now;
+            inv.paymentMethod = fields.paymentMethod;
+            inv.paymentReference = fields.paymentReference;
+        }
+    }
+    if (!db.notifications) db.notifications = [];
+    db.notifications.unshift({
+        id: `notif-${now}-${Math.random().toString(36).slice(2, 6)}-paid`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: 'Payment Confirmed',
+        message: `${linkedOb?.clientName || 'Client'} completed payment (${fields.paymentMethod}). Ready for ACRA filing.`,
+        type: 'billing',
+        relatedId: reqDoc?.id || linkedOb?.id || '',
+        link: '/admin/applications.html',
+        priority: 'Info',
+        timestamp: now,
+        readBy: []
+    });
+    saveDb(db);
+    res.json(isOb ? linkedOb : reqDoc);
 });
 
 // GET /api/catalog
@@ -1556,15 +2038,26 @@ app.get('/api/catalog', (req, res) => {
 // --- DOCUMENT ENDPOINTS ---
 app.get('/api/documents', (req, res) => {
     const db = getDb();
-    const docs = (db.documents || []).map(d => {
-        const client = db.clients.find(c => c.clientId === d.clientId);
+    const qClientId = req.query.clientId ? String(req.query.clientId).trim() : '';
+    const qCompany = req.query.companyName ? String(req.query.companyName).trim().toLowerCase() : '';
+    let list = db.documents || [];
+    if (qClientId || qCompany) {
+        list = list.filter(d => {
+            const cIdMatch = qClientId && String(d.clientId || '') === qClientId;
+            const coMatch = qCompany && String(d.companyName || '').trim().toLowerCase() === qCompany;
+            return cIdMatch || coMatch;
+        });
+    }
+    const docs = list.map(d => {
+        const cid = String(d.clientId || '');
+        const client = (db.clients || []).find(c => c.clientId === cid || c.id === cid);
         return {
             ...d,
-            clientName: client ? client.name : 'Unknown',
-            client: `${client ? client.name : 'Unknown'} - ${d.clientId.replace('C-', 'APP-')}`,
-            company: client && db.services.find(s => s.clientId === client.clientId) 
-                ? db.services.find(s => s.clientId === client.clientId).companyName 
-                : 'Unknown'
+            clientName: d.clientName || (client ? client.name : 'Unknown'),
+            client: `${client ? client.name : 'Unknown'} - ${cid.replace('C-', 'APP-')}`,
+            company: d.companyName || (client && (db.services || []).find(s => s.clientId === client.clientId)
+                ? (db.services || []).find(s => s.clientId === client.clientId).companyName
+                : 'Unknown')
         };
     });
     res.json(docs);
@@ -1732,6 +2225,24 @@ app.post('/api/requirements', (req, res) => {
         requirement.data = req.body || {};
         requirement.updatedAt = Date.now();
     }
+    if (!db.notifications) db.notifications = [];
+    const subCompanyName = requirement.data?.companyName || requirement.data?.names?.[0] || 'Company Incorporation';
+    const subName = user ? ([user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email) : 'Client';
+    const nowSubTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowSubTs}-${Math.random().toString(36).slice(2, 6)}-incorp-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `New Incorporation: ${subCompanyName}`,
+        message: `${subName} submitted incorporation request (${requirement.id}).`,
+        type: 'INCORPORATION_SUBMITTED',
+        relatedId: requirement.id,
+        link: `/admin/application-detail.html?id=${encodeURIComponent(requirement.id)}`,
+        priority: 'Info',
+        timestamp: nowSubTs,
+        readBy: []
+    });
+
     saveDb(db);
 
     res.json({
@@ -1805,6 +2316,24 @@ app.post('/api/requirements/submit', (req, res) => {
             existingService.companyName = requirement.data?.names?.[0] || existingService.companyName;
         }
     }
+
+    if (!db.notifications) db.notifications = [];
+    const subCompanyName = requirement.data?.companyName || requirement.data?.names?.[0] || 'Company Incorporation';
+    const subName = user ? ([user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email) : 'Client';
+    const nowSubTs = Date.now();
+    db.notifications.unshift({
+        id: `notif-${nowSubTs}-${Math.random().toString(36).slice(2, 6)}-incorp-admin`,
+        clientId: 'admin',
+        targetRole: 'admin',
+        title: `New Incorporation: ${subCompanyName}`,
+        message: `${subName} submitted incorporation request (${requirement.id}).`,
+        type: 'INCORPORATION_SUBMITTED',
+        relatedId: requirement.id,
+        link: `/admin/application-detail.html?id=${encodeURIComponent(requirement.id)}`,
+        priority: 'Info',
+        timestamp: nowSubTs,
+        readBy: []
+    });
 
     saveDb(db);
 
@@ -2644,57 +3173,6 @@ app.post('/api/onboarding/client/:clientId', (req, res) => {
     res.json(ob);
 });
 
-// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
-app.post('/api/onboarding/:id/submit', (req, res) => {
-    const db = getDb();
-    const { id } = req.params;
-    const body = req.body || {};
-    const ob = (db.onboarding || []).find(o => o.id === id);
-    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
-
-    ob.status = 'submitted';
-    ob.updatedAt = Date.now();
-    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
-    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
-
-    const reqData = body.requirements || {};
-    const kycData = body.kycFormData || {};
-    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
-    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
-
-    if (!db.notifications) db.notifications = [];
-    const nowTs = Date.now();
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-client`,
-        clientId: ob.clientId,
-        clientEmail: ob.clientEmail || '',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/client/portal.html?tab=onboarding',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-admin`,
-        clientId: 'admin',
-        targetRole: 'admin',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/admin/onboarding.html',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-
-    saveDb(db);
-    res.json({ success: true, emailDispatched: true, onboarding: ob });
-});
-
 // Helper for step retrieval in mock server
 const getMockStep = (ob, stepKey) => {
     if (stepKey === 'rons' && !ob.stepRons) {
@@ -2806,62 +3284,55 @@ app.patch('/api/onboarding/:id/step/:stepKey', (req, res) => {
         step.documents = payload.documents;
     }
 
+    if (stepKey === 'kyc_v2' && payload.data) {
+        syncKycStateToDb(db, ob, payload.data, { status: payload.status });
+    }
+
     ob.progressPercent = calculateMockProgress(ob);
     ob.updatedAt = Date.now();
+
+    if (payload.status === 'submitted' && stepKey !== 'kyc_v2') {
+        if (!db.notifications) db.notifications = [];
+        const tsStep = Date.now();
+        db.notifications.unshift({
+            id: `notif-${tsStep}-${Math.random().toString(36).slice(2, 6)}-step`,
+            clientId: 'admin',
+            targetRole: 'admin',
+            title: `Onboarding Step Submitted: ${step.title}`,
+            message: `${ob.clientName || ob.clientEmail || 'Client'} submitted ${step.title}.`,
+            type: 'ONBOARDING_UPDATED',
+            relatedId: ob.id,
+            link: '/admin/onboarding.html',
+            priority: 'Info',
+            timestamp: tsStep,
+            readBy: []
+        });
+    }
 
     saveDb(db);
     res.json(ob);
 });
 
-// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
-app.post('/api/onboarding/:id/submit', (req, res) => {
+// POST /api/requirements/public/:id/kyc-submit → persist KYC & Onboarding updates onto Requirement + notify admin
+app.post('/api/requirements/public/:id/kyc-submit', (req, res) => {
     const db = getDb();
-    const { id } = req.params;
+    const rawId = String(req.params.id || '').trim();
+    const srvId = rawId.replace(/^APP-/, 'SRV-');
     const body = req.body || {};
-    const ob = (db.onboarding || []).find(o => o.id === id);
-    if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId);
+    if (!reqDoc) return res.status(404).json({ error: 'Application not found' });
 
-    ob.status = 'submitted';
-    ob.updatedAt = Date.now();
-    if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
-    ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
-
-    const reqData = body.requirements || {};
-    const kycData = body.kycFormData || {};
-    const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
-    const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
-
-    if (!db.notifications) db.notifications = [];
-    const nowTs = Date.now();
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-client`,
-        clientId: ob.clientId,
-        clientEmail: ob.clientEmail || '',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `Your KYC & Onboarding submission (${refNo}) has been received for compliance review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/client/portal.html?tab=onboarding',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-    db.notifications.unshift({
-        id: `notif-${nowTs}-sub-admin`,
-        clientId: 'admin',
-        targetRole: 'admin',
-        title: `Onboarding Submitted: ${companyName}`,
-        message: `${ob.clientName || ob.clientEmail || 'Client'} submitted Onboarding & KYC (${refNo}) for review.`,
-        type: 'ONBOARDING_SUBMITTED',
-        relatedId: ob.id,
-        link: '/admin/onboarding.html',
-        priority: 'Info',
-        timestamp: nowTs,
-        readBy: []
-    });
-
+    const ob = (db.onboarding || []).find(o =>
+        (reqDoc.userId && o.clientId === reqDoc.userId) ||
+        (reqDoc.data?.contact?.email && o.clientEmail && String(o.clientEmail).trim().toLowerCase() === String(reqDoc.data.contact.email).trim().toLowerCase())
+    );
+    syncKycStateToDb(db, ob, body, { requirementId: reqDoc.id, status: body.kycSubmittedAt ? 'submitted' : undefined });
     saveDb(db);
-    res.json({ success: true, emailDispatched: true, onboarding: ob });
+    res.json({
+        success: true,
+        applicationId: reqDoc.id,
+        applicationReferenceNo: reqDoc.applicationReferenceNo || reqDoc.id
+    });
 });
 
 // PATCH /api/onboarding/:id/step/:stepKey/review → admin/staff review of onboarding steps
@@ -2890,7 +3361,7 @@ app.patch('/api/onboarding/:id/step/:stepKey/review', (req, res) => {
     res.json(ob);
 });
 
-// POST /api/onboarding/:id/submit → submit full onboarding journey & notify client + admin
+// POST /api/onboarding/:id/submit → submit full onboarding journey, sync to Requirements, & notify client + admin
 app.post('/api/onboarding/:id/submit', (req, res) => {
     const db = getDb();
     const { id } = req.params;
@@ -2905,6 +3376,8 @@ app.post('/api/onboarding/:id/submit', (req, res) => {
 
     const reqData = body.requirements || {};
     const kycData = body.kycFormData || {};
+    syncKycStateToDb(db, ob, kycData, { status: 'submitted', requirementId: reqData.applicationReferenceNo || reqData.id });
+
     const companyName = reqData.companyName || (Array.isArray(reqData.names) && reqData.names[0]) || ob.clientName || 'Company';
     const refNo = kycData.kycSubmissionRef || ('APP-' + ob.id.slice(-6).toUpperCase());
 
@@ -5202,6 +5675,92 @@ app.put('/api/tasks/:id', (req, res) => {
 });
 
 // =============================================================
+
+// GET /api/utils/postal-lookup & /api/requirements/public/postal-lookup → automatic Singapore (OneMap) & international postal lookup
+app.get(['/api/utils/postal-lookup', '/api/requirements/public/postal-lookup'], async (req, res) => {
+    const rawPostal = String(req.query.postalCode || req.query.postal || '').trim();
+    const country = String(req.query.country || '').trim();
+    if (!rawPostal) return res.status(400).json({ found: false, error: 'Missing postal parameter' });
+
+    const SG_FALLBACK = {
+        '079903': { blk: '10', road: 'ANSON ROAD', building: 'INTERNATIONAL PLAZA' },
+        '068895': { blk: '138', road: 'ROBINSON ROAD', building: 'OXLEY TOWER' },
+        '018956': { blk: '10', road: 'MARINA BOULEVARD', building: 'MARINA BAY FINANCIAL CENTRE' },
+        '018989': { blk: '8', road: 'MARINA VIEW', building: 'ASIA SQUARE TOWER 1' },
+        '049315': { blk: '1', road: 'RAFFLES PLACE', building: 'ONE RAFFLES PLACE' },
+        '088535': { blk: '128', road: 'TANJONG PAGAR ROAD', building: '' },
+        '238823': { blk: '391', road: 'ORCHARD ROAD', building: 'NGEE ANN CITY' },
+        '408600': { blk: '10', road: 'EUNOS ROAD 8', building: 'SINGPOST CENTRE' },
+        '569933': { blk: '53', road: 'ANG MO KIO AVENUE 3', building: 'AMK HUB' }
+    };
+
+    if (/^\d{6}$/.test(rawPostal) && (!country || /singapore|^sg$/i.test(country))) {
+        try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3500);
+            const r = await fetch(`https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${encodeURIComponent(rawPostal)}&returnGeom=N&getAddrDetails=Y`, { signal: ctrl.signal });
+            clearTimeout(timer);
+            if (r.ok) {
+                const d = await r.json();
+                const hit = d?.results?.[0];
+                if (hit) {
+                    const bld = hit.BUILDING && hit.BUILDING !== 'NIL' ? hit.BUILDING : '';
+                    const line = [hit.BLK_NO, hit.ROAD_NAME].filter(Boolean).join(' ') + (bld ? ' ' + bld : '');
+                    return res.json({
+                        found: true,
+                        postalCode: rawPostal,
+                        street: line || hit.ADDRESS || '',
+                        building: bld,
+                        block: hit.BLK_NO || '',
+                        road: hit.ROAD_NAME || '',
+                        country: 'Singapore',
+                        source: 'onemap'
+                    });
+                }
+            }
+        } catch (_) {}
+
+        const fb = SG_FALLBACK[rawPostal];
+        if (fb) {
+            const line = [fb.blk, fb.road].filter(Boolean).join(' ') + (fb.building ? ' ' + fb.building : '');
+            return res.json({
+                found: true,
+                postalCode: rawPostal,
+                street: line,
+                building: fb.building,
+                block: fb.blk,
+                road: fb.road,
+                country: 'Singapore',
+                source: 'fallback'
+            });
+        }
+        return res.json({ found: false, postalCode: rawPostal });
+    }
+
+    if (/^\d{5}$/.test(rawPostal) && /united states|^us$|^usa$/i.test(country)) {
+        try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3500);
+            const r = await fetch(`https://api.zippopotam.us/us/${rawPostal}`, { signal: ctrl.signal });
+            clearTimeout(timer);
+            if (r.ok) {
+                const d = await r.json();
+                const place = d?.places?.[0];
+                if (place) {
+                    return res.json({
+                        found: true,
+                        postalCode: rawPostal,
+                        street: `${place['place name']}, ${place['state abbreviation']}`,
+                        country: 'United States',
+                        source: 'zippopotam'
+                    });
+                }
+            }
+        } catch (_) {}
+    }
+
+    res.json({ found: false, postalCode: rawPostal });
+});
 
 app.get(/^\/admin(\/.*)?$/, (req, res) => {
     res.sendFile(path.join(__dirname, 'admin', 'dashboard.html'));

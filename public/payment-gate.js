@@ -73,6 +73,9 @@
         const pStatus = record.paymentStatus || 'NOT_REQUIRED';
         const acraStatus = record.acraFilingStatus || 'PENDING_REVIEW';
         const currency = record.paymentCurrency || 'SGD';
+        let discountType = record.paymentDiscountType || 'none';
+        let discountValue = Number(record.paymentDiscountValue || 0);
+        let discountLabel = record.paymentDiscountLabel || '';
 
         let items = Array.isArray(record.paymentItems) && record.paymentItems.length > 0
             ? record.paymentItems.map(it => ({
@@ -86,6 +89,15 @@
             ];
 
         let activeMode = decision === 'COLLECT_LATER' ? 'COLLECT_LATER' : 'COLLECT_NOW';
+
+        function discSummaryHtml(rec, cur) {
+            const orig = Number(rec.paymentOriginalAmount || 0);
+            const disc = Number(rec.paymentDiscountAmount || 0);
+            const fin = Number(rec.paymentTotalAmount || 0);
+            if (disc <= 0) return '';
+            const lbl = rec.paymentDiscountLabel || (rec.paymentDiscountType === 'percentage' ? `Discount (${rec.paymentDiscountValue || 0}%)` : 'Discount');
+            return ` Original: ${esc(fmtMoney(cur, orig))} · ${esc(lbl)}: -${esc(fmtMoney(cur, disc))} · Final Payable: ${esc(fmtMoney(cur, fin))}.`;
+        }
 
         function statusBannerHtml() {
             if (decision === 'COLLECT_LATER' || pStatus === 'DEFERRED') {
@@ -103,7 +115,7 @@
                     <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
                         <div>
                             <div class="text-xs font-extrabold text-emerald-800">Payment Received (${esc(fmtMoney(currency, record.paymentTotalAmount))})</div>
-                            <div class="text-[11px] text-emerald-700 mt-0.5">Method: ${esc(record.paymentMethod || 'Confirmed')} ${record.paymentReference ? '• Ref: ' + esc(record.paymentReference) : ''} — Cleared for ACRA registration.</div>
+                            <div class="text-[11px] text-emerald-700 mt-0.5">Method: ${esc(record.paymentMethod || 'Confirmed')} ${record.paymentReference ? '• Ref: ' + esc(record.paymentReference) : ''} — Cleared for ACRA registration.${discSummaryHtml(record, currency)}</div>
                         </div>
                         <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-emerald-600 text-white shrink-0">Paid • Ready for ACRA</span>
                     </div>`;
@@ -113,7 +125,7 @@
                     <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <div class="text-xs font-extrabold text-amber-900">Awaiting Client Payment — ${esc(fmtMoney(currency, record.paymentTotalAmount))}</div>
-                            <div class="text-[11px] text-amber-800 mt-0.5">Invoice sent to client portal (${(record.paymentItems || []).length} service(s)). ACRA registration is on hold until payment is confirmed.</div>
+                            <div class="text-[11px] text-amber-800 mt-0.5">Invoice sent to client portal (${(record.paymentItems || []).length} service(s)).${discSummaryHtml(record, currency)} ACRA registration is on hold until payment is confirmed.</div>
                         </div>
                         <button type="button" id="pg-mark-paid-btn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all cursor-pointer shrink-0">
                             Mark Payment Received
@@ -130,12 +142,23 @@
                 </div>`;
         }
 
-        function calcTotal() {
-            return items.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
+        function calcBreakdown() {
+            const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+            const originalAmount = round2(items.reduce((sum, it) => sum + Math.max(0, parseFloat(it.amount) || 0), 0));
+            const rawVal = Math.max(0, Number(discountValue) || 0);
+            let discountAmount = 0;
+            if (discountType === 'percentage') {
+                discountAmount = round2(originalAmount * (Math.min(100, rawVal) / 100));
+            } else if (discountType === 'fixed') {
+                discountAmount = round2(Math.min(originalAmount, rawVal));
+            }
+            discountAmount = Math.max(0, Math.min(originalAmount, discountAmount));
+            const finalPayable = round2(Math.max(0, originalAmount - discountAmount));
+            return { originalAmount, discountAmount, finalPayable };
         }
 
         function render() {
-            const total = calcTotal();
+            const bd = calcBreakdown();
             const curEl = containerEl.querySelector('#pg-currency');
             const selectedCurrency = curEl ? curEl.value : currency;
 
@@ -214,7 +237,41 @@
 
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <button type="button" id="pg-add-row" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">+ Add Custom Service</button>
-                                <div class="text-sm font-extrabold text-slate-900">Total: <span id="pg-total-display" class="text-blue-600">${esc(fmtMoney(selectedCurrency, total))}</span></div>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Discount Type</label>
+                                        <select id="pg-discount-type" class="w-full px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-white">
+                                            <option value="none" ${discountType === 'none' ? 'selected' : ''}>No Discount</option>
+                                            <option value="percentage" ${discountType === 'percentage' ? 'selected' : ''}>Percentage (%)</option>
+                                            <option value="fixed" ${discountType === 'fixed' ? 'selected' : ''}>Fixed Amount (${esc(selectedCurrency)})</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">${discountType === 'percentage' ? 'Discount (%)' : `Discount (${esc(selectedCurrency)})`}</label>
+                                        <input type="text" inputmode="decimal" id="pg-discount-value" value="${esc(discountValue || 0)}" placeholder="0" ${discountType === 'none' ? 'disabled' : ''} class="w-full px-2.5 py-1.5 text-xs font-bold text-right border border-slate-200 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-400">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Discount Reason / Label</label>
+                                        <input type="text" id="pg-discount-label" value="${esc(discountLabel)}" placeholder="e.g. Early Bird / Retainer Promo" ${discountType === 'none' ? 'disabled' : ''} class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-400">
+                                    </div>
+                                </div>
+                                <div class="pt-2.5 border-t border-slate-200 space-y-1 text-xs">
+                                    <div class="flex justify-between text-slate-600">
+                                        <span>Original Price (Subtotal)</span>
+                                        <span id="pg-original-display" class="font-bold text-slate-800">${esc(fmtMoney(selectedCurrency, bd.originalAmount))}</span>
+                                    </div>
+                                    <div id="pg-discount-row" class="flex justify-between text-emerald-700 ${bd.discountAmount > 0 ? '' : 'hidden'}">
+                                        <span id="pg-discount-label-display">${esc(discountLabel || (discountType === 'percentage' ? `Discount (${discountValue}%)` : 'Discount'))}</span>
+                                        <span id="pg-discount-display" class="font-bold">-${esc(fmtMoney(selectedCurrency, bd.discountAmount))}</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm font-extrabold text-slate-900 pt-1 border-t border-slate-200">
+                                        <span>Final Payable Amount</span>
+                                        <span id="pg-total-display" class="text-blue-600">${esc(fmtMoney(selectedCurrency, bd.finalPayable))}</span>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -298,16 +355,57 @@
                 };
             });
 
+            const updateLiveTotals = () => {
+                const bd = calcBreakdown();
+                const origEl = containerEl.querySelector('#pg-original-display');
+                const discRowEl = containerEl.querySelector('#pg-discount-row');
+                const discLblEl = containerEl.querySelector('#pg-discount-label-display');
+                const discValEl = containerEl.querySelector('#pg-discount-display');
+                const totEl = containerEl.querySelector('#pg-total-display');
+                if (origEl) origEl.innerText = fmtMoney(selectedCurrency, bd.originalAmount);
+                if (discRowEl) discRowEl.classList.toggle('hidden', bd.discountAmount <= 0);
+                if (discLblEl) discLblEl.innerText = discountLabel || (discountType === 'percentage' ? `Discount (${discountValue}%)` : 'Discount');
+                if (discValEl) discValEl.innerText = '-' + fmtMoney(selectedCurrency, bd.discountAmount);
+                if (totEl) totEl.innerText = fmtMoney(selectedCurrency, bd.finalPayable);
+            };
+
             containerEl.querySelectorAll('.pg-item-input').forEach(inp => {
                 inp.oninput = () => {
                     const idx = Number(inp.dataset.idx);
                     const field = inp.dataset.field;
                     if (!items[idx]) return;
                     items[idx][field] = field === 'amount' ? (parseFloat(inp.value) || 0) : inp.value;
-                    const totEl = containerEl.querySelector('#pg-total-display');
-                    if (totEl) totEl.innerText = fmtMoney(selectedCurrency, calcTotal());
+                    updateLiveTotals();
                 };
             });
+
+            const discTypeEl = containerEl.querySelector('#pg-discount-type');
+            const discValEl = containerEl.querySelector('#pg-discount-value');
+            const discLblEl = containerEl.querySelector('#pg-discount-label');
+            if (discTypeEl) {
+                discTypeEl.onchange = () => {
+                    discountType = discTypeEl.value;
+                    if (discountType === 'none') discountValue = 0;
+                    render();
+                };
+            }
+            if (discValEl) {
+                discValEl.oninput = () => {
+                    const cleaned = String(discValEl.value || '').replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
+                    if (discValEl.value !== cleaned) discValEl.value = cleaned;
+                    discountValue = cleaned ? (parseFloat(cleaned) || 0) : 0;
+                    updateLiveTotals();
+                };
+                discValEl.onblur = () => {
+                    if (discValEl.value === '') discValEl.value = '0';
+                };
+            }
+            if (discLblEl) {
+                discLblEl.oninput = () => {
+                    discountLabel = discLblEl.value;
+                    updateLiveTotals();
+                };
+            }
 
             containerEl.querySelectorAll('.pg-remove-btn').forEach(btn => {
                 btn.onclick = () => {
@@ -338,6 +436,7 @@
                     const notes = containerEl.querySelector('#pg-notes')?.value || '';
                     const curr = containerEl.querySelector('#pg-currency')?.value || 'SGD';
 
+                    const bd = calcBreakdown();
                     saveNowBtn.disabled = true;
                     saveNowBtn.innerText = 'Saving...';
                     try {
@@ -348,6 +447,12 @@
                                 decision: 'COLLECT_NOW',
                                 currency: curr,
                                 items: validItems,
+                                originalAmount: bd.originalAmount,
+                                discountType,
+                                discountValue: Number(discountValue) || 0,
+                                discountAmount: bd.discountAmount,
+                                discountLabel: discountLabel || '',
+                                totalAmount: bd.finalPayable,
                                 dueDate,
                                 notes,
                                 decidedBy

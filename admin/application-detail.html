@@ -1710,8 +1710,28 @@
             const shareCap = d.shareCapital || {};
             const fyeVal = d.fye || (d.fyeMonth && d.fyeDay ? `${d.fyeDay} ${d.fyeMonth}` : '');
 
+            const partyById = new Map();
+            dirRecords.forEach(x => { if (x && x.id) partyById.set(x.id, x); });
+            shRecords.forEach(x => {
+                if (x && x.id) partyById.set(x.id, x);
+                (Array.isArray(x?.authorizedReps) ? x.authorizedReps : []).forEach(r => { if (r && r.id) partyById.set(r.id, r); });
+            });
+            const contactNormEmail = String(contactEmail || '').trim().toLowerCase();
+            const contactNormName = String(rawFullName || '').trim().toLowerCase();
+            const contactLinkedParty = [...dirRecords, ...shRecords].find(p => {
+                if (!p) return false;
+                const pe = String(p.email || '').trim().toLowerCase();
+                const pn = String(p.fullName || p.name || '').trim().toLowerCase();
+                return (contactNormEmail && pe && pe === contactNormEmail) || (contactNormName && pn && pn === contactNormName);
+            }) || null;
+
             const renderInlineDocBadges = (rec) => {
                 if (!rec || typeof rec !== 'object') return '';
+                if (rec.sameAsDirectorId) {
+                    const srcParty = partyById.get(rec.sameAsDirectorId);
+                    const srcName = rec.sameAsSourceName || srcParty?.fullName || srcParty?.name || rec.sameAsDirectorId;
+                    return `<div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">✓ Same As ${escapeHtml(srcName)} • Existing documents reused (no duplicate upload)</div>`;
+                }
                 const links = [];
                 const addLink = (label, val) => {
                     if (!val) return;
@@ -2027,6 +2047,14 @@
                                 <div class="text-[10px] text-slate-400">${submissionDate}</div>
                             </div>
                         </div>
+                        ${contactLinkedParty ? `
+                            <div class="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="text-emerald-900 font-semibold">
+                                    ✓ Same as KYC Profile: <strong>${escapeHtml(contactLinkedParty.fullName || contactLinkedParty.name || contactFullName)}</strong> — Existing uploaded documents are linked &amp; reused (no duplicate attachment requested).
+                                </div>
+                                ${renderInlineDocBadges(contactLinkedParty)}
+                            </div>
+                        ` : ''}
                     </div>
                     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 space-y-3">
                         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2111,24 +2139,96 @@
                 try {
                     const q = app.userId ? `clientId=${encodeURIComponent(app.userId)}` : `companyName=${encodeURIComponent(companyTitle)}`;
                     const res = await fetch(`/api/documents?${q}`, { headers: getHeaders() });
-                    const docs = res.ok ? await res.json() : [];
-                    if (!Array.isArray(docs) || docs.length === 0) {
+                    const apiDocs = res.ok ? await res.json() : [];
+
+                    // Merge API documents with non-duplicate KYC party docs & group Same-As reusers cleanly
+                    const reusedBySource = new Map();
+                    const trackReuser = (rec, label) => {
+                        if (!rec || !rec.sameAsDirectorId) return;
+                        const arr = reusedBySource.get(rec.sameAsDirectorId) || [];
+                        arr.push(rec.fullName || rec.name || label);
+                        reusedBySource.set(rec.sameAsDirectorId, arr);
+                    };
+                    shRecords.forEach((sh, i) => {
+                        trackReuser(sh, `Shareholder #${i + 1}`);
+                        (Array.isArray(sh.authorizedReps) ? sh.authorizedReps : []).forEach((r, ri) => trackReuser(r, `Auth Rep #${ri + 1}`));
+                        (Array.isArray(sh.ubos) ? sh.ubos : []).forEach((u, ui) => trackReuser(u, `UBO #${ui + 1}`));
+                    });
+                    if (contactLinkedParty?.id) {
+                        trackReuser({ sameAsDirectorId: contactLinkedParty.id, fullName: `Applicant Contact (${contactFullName})` }, 'Applicant Contact');
+                    }
+
+                    const dedupMap = new Map();
+                    const addUniqueDoc = (item) => {
+                        const key = String(item.dedupKey || item.fileName || item.title || '').trim().toLowerCase();
+                        if (!key) return;
+                        if (!dedupMap.has(key)) dedupMap.set(key, item);
+                    };
+
+                    if (Array.isArray(apiDocs)) {
+                        apiDocs.forEach(doc => {
+                            addUniqueDoc({
+                                dedupKey: `${doc.sourcePartyId || ''}::${doc.fileName || doc.name || doc.title}`,
+                                title: doc.name || doc.title || 'Document',
+                                fileName: doc.fileName || doc.name || doc.title || '',
+                                category: doc.category || 'KYC',
+                                status: String(doc.status || 'Pending'),
+                                fileUrl: doc.id && !String(doc.id).startsWith('kyc-doc-') ? `/api/documents/${doc.id}/view` : (doc.file || ''),
+                                reusedBy: doc.sourcePartyId ? (reusedBySource.get(doc.sourcePartyId) || []) : []
+                            });
+                        });
+                    }
+
+                    const collectPartyDocs = (rec, roleTag) => {
+                        if (!rec || rec.sameAsDirectorId) return;
+                        const pName = rec.fullName || rec.name || roleTag;
+                        const docPairs = [
+                            ['ID / Passport', rec.idDocFileName, rec.idDocumentUrl || (rec.idDocPreviewUrl && !String(rec.idDocPreviewUrl).startsWith('data:') ? rec.idDocPreviewUrl : '')],
+                            ['Address Proof', rec.addressDocFileName, rec.addressProofUrl || (rec.addressDocPreviewUrl && !String(rec.addressDocPreviewUrl).startsWith('data:') ? rec.addressDocPreviewUrl : '')],
+                            ['M&A / Constitution', rec.maDocFileName, rec.maUrl || ''],
+                            ['Ownership Chart', rec.ownershipChartFileName, rec.ownershipChartUrl || '']
+                        ];
+                        docPairs.forEach(([lbl, fname, url]) => {
+                            if (!fname && !url) return;
+                            addUniqueDoc({
+                                dedupKey: `${rec.id || pName}::${fname || lbl}`,
+                                title: `${pName} - ${lbl}${fname ? ' (' + fname + ')' : ''}`,
+                                fileName: fname || lbl,
+                                category: roleTag,
+                                status: 'Uploaded',
+                                fileUrl: url || '',
+                                reusedBy: rec.id ? (reusedBySource.get(rec.id) || []) : []
+                            });
+                        });
+                    };
+                    dirRecords.forEach((dRec, i) => collectPartyDocs(dRec, `Director #${i + 1}`));
+                    shRecords.forEach((sRec, i) => {
+                        collectPartyDocs(sRec, `Shareholder #${i + 1}`);
+                        (Array.isArray(sRec.authorizedReps) ? sRec.authorizedReps : []).forEach((r, ri) => collectPartyDocs(r, `Auth Rep #${ri + 1}`));
+                        (Array.isArray(sRec.ubos) ? sRec.ubos : []).forEach((u, ui) => collectPartyDocs(u, `UBO #${ui + 1}`));
+                    });
+
+                    const docs = Array.from(dedupMap.values());
+                    if (docs.length === 0) {
                         listEl.innerHTML = `<div class="text-xs text-slate-400 italic">No uploaded client documents found yet.</div>`;
                         return;
                     }
                     listEl.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">` + docs.map(doc => {
-                        const fileUrl = doc.id ? `/api/documents/${doc.id}/view` : (doc.file || '');
-                        const st = String(doc.status || 'Pending');
-                        const stCls = st.toLowerCase().includes('approved') || st.toLowerCase().includes('verified')
+                        const st = doc.status || 'Pending';
+                        const stCls = st.toLowerCase().includes('approved') || st.toLowerCase().includes('verified') || st.toLowerCase().includes('uploaded')
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-slate-100 text-slate-700 border-slate-200';
+                        const reusedBadge = doc.reusedBy && doc.reusedBy.length > 0
+                            ? `<div class="text-[10px] text-emerald-700 font-semibold mt-1">Shared (Same As): ${escapeHtml(doc.reusedBy.join(', '))}</div>`
+                            : '';
                         return `
                             <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3">
                                 <div class="min-w-0">
-                                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(doc.name || doc.title || 'Document')}</div>
+                                    <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(doc.title)}</div>
                                     <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(doc.category || 'KYC')} • <span class="px-1.5 py-0.5 rounded border ${stCls} font-bold">${escapeHtml(st)}</span></div>
+                                    ${reusedBadge}
                                 </div>
-                                ${fileUrl ? `<a href="${escapeHtml(fileUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0">View</a>` : ''}
+                                ${doc.fileUrl ? `<a href="${escapeHtml(doc.fileUrl)}" target="_blank" rel="noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0">View</a>` : ''}
                             </div>
                         `;
                     }).join('') + `</div>`;

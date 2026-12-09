@@ -13,6 +13,8 @@
         showStructureEditor: false,
         showContactDetailsModal: false,
         submittedView: false,
+        isSubmitting: false,
+        submitError: null,
         lastHydrateKey: null
     };
 
@@ -1119,7 +1121,77 @@
 
             target.set(rec);
             w.save();
+            if (field === 'addressPostalCode') {
+                this.lookupAddressByPostal(pathStr, val);
+            }
             if (shouldRender) rerenderWithFocus(w);
+        },
+
+        async lookupAddressByPostal(pathStr, postalRaw) {
+            const w = window.wizard;
+            if (!w) return;
+            const postal = String(postalRaw || '').replace(/\s+/g, '').trim();
+            if (!/^\d{6}$/.test(postal) && !/^\d{5}$/.test(postal)) return;
+            const target = resolveTarget(w, pathStr);
+            if (!target || !target.get()) return;
+            const cur = target.get();
+            const ctry = String(cur.addressCountry || '').trim();
+            if (/^\d{5}$/.test(postal) && !/united states|^us$|^usa$/i.test(ctry)) return;
+            if (/^\d{6}$/.test(postal) && ctry && !/singapore|^sg$/i.test(ctry)) return;
+
+            let result = null;
+            if (/^\d{6}$/.test(postal)) {
+                try {
+                    const reqRes = await fetch(`/api/requirements/public/postal-lookup?postalCode=${encodeURIComponent(postal)}`);
+                    if (reqRes.ok) {
+                        const d = await reqRes.json();
+                        if (d && d.found && d.street) result = { found: true, street: d.street, country: d.country || 'Singapore' };
+                    }
+                } catch (_) {}
+            }
+            if (!result) {
+                try {
+                    const res = await fetch(`/api/utils/postal-lookup?postal=${encodeURIComponent(postal)}&country=${encodeURIComponent(ctry)}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.found && data.street) result = data;
+                    }
+                } catch (_) {}
+            }
+
+            if (!result && /^\d{6}$/.test(postal)) {
+                try {
+                    const om = await fetch(`https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${encodeURIComponent(postal)}&returnGeom=N&getAddrDetails=Y`);
+                    if (om.ok) {
+                        const d = await om.json();
+                        const hit = d?.results?.[0];
+                        if (hit) {
+                            const bld = hit.BUILDING && hit.BUILDING !== 'NIL' ? hit.BUILDING : '';
+                            const line = [hit.BLK_NO, hit.ROAD_NAME].filter(Boolean).join(' ') + (bld ? ' ' + bld : '');
+                            if (line || hit.ADDRESS) {
+                                result = { found: true, street: line || hit.ADDRESS, country: 'Singapore' };
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            if (!result || !result.street) return;
+            const latestTarget = resolveTarget(w, pathStr);
+            if (!latestTarget || !latestTarget.get()) return;
+            const latestRec = { ...latestTarget.get() };
+            if (String(latestRec.addressPostalCode || '').replace(/\s+/g, '').trim() !== postal) return;
+            latestRec.addressStreet = result.street;
+            if (result.country) latestRec.addressCountry = result.country;
+            syncFormattedAddrAndPhone(latestRec);
+            latestTarget.set(latestRec);
+            w.save();
+
+            const escFocus = (k) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(k) : k.replace(/"/g, '\\"');
+            const stEl = document.querySelector(`[data-kyc-focus="${escFocus(pathStr + ':addressStreet')}"]`);
+            if (stEl) stEl.value = latestRec.addressStreet;
+            const ctEl = document.querySelector(`[data-kyc-focus="${escFocus(pathStr + ':addressCountry')}"]`);
+            if (ctEl && result.country) ctEl.value = latestRec.addressCountry;
         },
 
         updatePhone(pathStr, inputEl, focusKey) {
@@ -1194,7 +1266,7 @@
             if (!target || !target.get()) return;
             const rec = target.get();
             if (!sourceId) {
-                target.set({ ...rec, sameAsDirectorId: undefined });
+                target.set({ ...rec, sameAsDirectorId: undefined, sameAsSourceName: undefined });
                 w.save();
                 w.render();
                 return;
@@ -1211,15 +1283,18 @@
             const updated = {
                 ...rec,
                 sameAsDirectorId: sourceId,
+                sameAsSourceName: src.fullName || src.name || slotLabel(src),
                 idDocFileName: src.idDocFileName,
                 idDocMimeType: src.idDocMimeType,
                 idDocPreviewUrl: src.idDocPreviewUrl,
-                idDocDataUrl: src.idDocDataUrl,
+                idDocumentUrl: src.idDocumentUrl,
+                idDocDataUrl: undefined,
                 idOcrStatus: src.idOcrStatus || 'idle',
                 addressDocFileName: src.addressDocFileName,
                 addressDocMimeType: src.addressDocMimeType,
                 addressDocPreviewUrl: src.addressDocPreviewUrl,
-                addressDocDataUrl: src.addressDocDataUrl,
+                addressProofUrl: src.addressProofUrl,
+                addressDocDataUrl: undefined,
                 addressOcrStatus: src.addressOcrStatus || 'idle',
                 addressDocumentDate: src.addressDocumentDate,
                 addressIssuerName: src.addressIssuerName,
@@ -1362,11 +1437,9 @@
             d.foreignDirectors = counts.foreignDirs;
             d.individualShareholders = counts.indShs;
             d.corporateShareholders = counts.corpShs;
-            w.save();
+            w.save(true);
             w.render();
         },
-
-        // File & OCR Uploads
         handleDocFile(event, pathStr, docKind) {
             const file = event.target.files && event.target.files[0];
             event.target.value = '';
@@ -1925,7 +1998,7 @@
             { key: 'rons', label: hasNom && activeNoms.length ? `Nominee (${activeNoms.length})` : 'Nominee', title: 'Nominee Shareholder Declaration' },
             { key: 'fye', label: 'FYE', title: 'Financial Year End (FYE)' },
             { key: 'ubo', label: `Controllers (${ctrlCount})`, title: 'Register of Registrable Controllers' },
-            { key: 'final_declaration', label: 'Review', title: 'Review Client KYC' }
+            { key: 'final_declaration', label: 'Review', title: 'Review Your Details' }
         ];
     };
 
@@ -2141,6 +2214,21 @@
 
         const safePathId = pathStr.replace(/[^a-zA-Z0-9_-]/g, '_');
 
+        if (!isCorp && rec.sameAsDirectorId) {
+            const linkedDocs = [rec.idDocFileName, rec.addressDocFileName].filter(Boolean);
+            return `
+                <div style="border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#166534;">${SVG.checkCircle}<span>Same As: ${esc(rec.sameAsSourceName || 'Linked Director')}</span></span>
+                        <button type="button" onclick="kycV2.copyFromPerson('${pathStr}', '')" style="background:none;border:none;color:#2563eb;font-size:11px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">Unlink</button>
+                    </div>
+                    <div style="font-size:11px;color:#15803d;line-height:1.4;">
+                        Reusing existing uploaded documents${linkedDocs.length ? ` (${esc(linkedDocs.join(', '))})` : ''} — no duplicate upload required.
+                    </div>
+                </div>
+            `;
+        }
+
         const idBox = !rec.idDocFileName && rec.idOcrStatus !== 'scanning' ? `
             <div>
                 <input type="file" id="f_id_${safePathId}" accept="image/*,application/pdf" style="display:none;" onchange="kycV2.handleDocFile(event, '${pathStr}', 'identity')">
@@ -2337,8 +2425,9 @@
                         <input type="text" class="sc-kyc-input" data-kyc-focus="${pathStr}:addressUnit" value="${esc(rec.addressUnit || '')}" placeholder="#08-14, Apartment / Suite / Building" oninput="kycV2.updateField('${pathStr}', 'addressUnit', this.value, false)">
                     </div>
                     <div>
-                        <label class="sc-kyc-label">Zip code</label>
+                        <label class="sc-kyc-label">Postal / Zip code</label>
                         <input type="text" class="sc-kyc-input sc-kyc-mono" data-kyc-focus="${pathStr}:addressPostalCode" value="${esc(rec.addressPostalCode || '')}" placeholder="${isLocal || isCorp ? '088535' : '94102'}" oninput="kycV2.updateField('${pathStr}', 'addressPostalCode', this.value, false)">
+                        <div style="font-size:10.5px;color:#64748b;margin-top:3px;">Enter postal code to auto-fill address (editable)</div>
                     </div>
                     <div>
                         <label class="sc-kyc-label">Country</label>
@@ -2379,7 +2468,7 @@
                                             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                                                 ${dirs.length ? `
                                                     <select class="sc-kyc-select" style="width:auto;font-size:11.5px;padding:6px 10px;" onchange="kycV2.copyFromPerson('${repPath}', this.value)">
-                                                        <option value="">Copy details from a Director...</option>
+                                                        <option value="">Same As (Select Director)...</option>
                                                         ${dirs.map(d => `<option value="${esc(d.id)}" ${rep.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(slotLabel(d))}${d.fullName ? ' (' + esc(d.fullName) + ')' : ''}</option>`).join('')}
                                                     </select>
                                                 ` : ''}
@@ -2684,7 +2773,7 @@
                                             </td>
                                             <td style="text-align:right;white-space:nowrap;">
                                                 <button type="button" onclick="kycV2.toggleExpand('dir', ${idx})" style="padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid ${isExpanded ? '#0f172a' : (isReady ? '#bbf7d0' : '#e2e8f0')};background:${isExpanded ? '#0f172a' : (isReady ? '#ecfdf5' : '#ffffff')};color:${isExpanded ? '#ffffff' : (isReady ? '#047857' : '#2563eb')};">
-                                                    ${isExpanded ? 'Close ⌃' : 'Edit ⌄'}
+                                                    ${isExpanded ? 'Hide ⌃' : 'Open ⌄'}
                                                 </button>
                                             </td>
                                         </tr>
@@ -2697,7 +2786,7 @@
                                                                 <h4 style="margin:0;font-size:14px;font-weight:700;color:#0f172a;">${esc(slotLabel(dir))}${dir.fullName ? ' — ' + esc(dir.fullName) : ''}</h4>
                                                                 <p style="margin:2px 0 0;font-size:12px;color:#64748b;">Review OCR-extracted details, update email &amp; contact number, or mark as Registrable Controller.</p>
                                                             </div>
-                                                            <button type="button" onclick="kycV2.toggleExpand('dir', ${idx})" style="padding:6px 14px;font-size:12px;font-weight:600;color:#334155;background:#f1f5f9;border:none;border-radius:8px;cursor:pointer;font-family:inherit;">Done</button>
+                                                            <button type="button" onclick="kycV2.toggleExpand('dir', ${idx})" style="padding:6px 14px;font-size:12px;font-weight:600;color:#334155;background:#f1f5f9;border:none;border-radius:8px;cursor:pointer;font-family:inherit;">Hide</button>
                                                         </div>
                                                         ${renderFullRecordEditor(w, pathStr, dir, { hideDocumentUploads: true, showDirectorControllerToggle: true })}
                                                     </div>
@@ -3029,9 +3118,9 @@
                         ${addrStr !== '—' ? `<div style="margin-top:4px;font-size:11px;color:#64748b;line-height:1.4;max-width:210px;">${esc(addrStr)}</div>` : ''}
                         ${!isCorp && dirs.length > 0 ? `
                             <div style="margin-top:10px;padding-top:8px;border-top:1px solid #f1f5f9;">
-                                <div style="display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;">${SVG.copy}<span>Copy details from</span></div>
+                                <div style="display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;">${SVG.copy}<span>Same As</span></div>
                                 <select class="sc-kyc-select" style="font-size:11.5px;padding:5px 8px;background:#f8fafc;" onchange="kycV2.copyFromPerson('${pathStr}', this.value)">
-                                    <option value="">Select a director...</option>
+                                    <option value="">Same As (Select Director)...</option>
                                     ${dirs.map(d => `<option value="${esc(d.id)}" ${sh.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
                                 </select>
                             </div>
@@ -3042,7 +3131,7 @@
                         ${isCorp ? `
                             <div style="border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;padding:10px;font-size:11.5px;color:#475569;line-height:1.45;">
                                 <strong style="display:block;font-size:10px;text-transform:uppercase;color:#64748b;margin-bottom:3px;">Company Signatory &amp; UBOs</strong>
-                                Add Authorised Rep(s) &amp; Ultimate Beneficial Owner(s) in the dedicated rows below or click Edit.
+                                Add Authorised Rep(s) &amp; Ultimate Beneficial Owner(s) in the dedicated rows below or click Open.
                             </div>
                         ` : `
                             <div style="margin-bottom:8px;">
@@ -3069,7 +3158,7 @@
                     </td>
                     <td style="text-align:right;white-space:nowrap;">
                         <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid ${isExpanded ? '#0f172a' : (isReady ? '#bbf7d0' : '#e2e8f0')};background:${isExpanded ? '#0f172a' : (isReady ? '#ecfdf5' : '#ffffff')};color:${isExpanded ? '#ffffff' : (isReady ? '#047857' : '#2563eb')};">
-                            ${isExpanded ? 'Close ⌃' : 'Edit ⌄'}
+                            ${isExpanded ? 'Hide ⌃' : 'Open ⌄'}
                         </button>
                     </td>
                 </tr>
@@ -3093,7 +3182,7 @@
                                 ${dirs.length > 0 ? `
                                     <div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0;">
                                         <select class="sc-kyc-select" style="font-size:11px;padding:4px 8px;" onchange="kycV2.copyFromPerson('${repPath}', this.value)">
-                                            <option value="">Copy from director...</option>
+                                            <option value="">Same As (Select Director)...</option>
                                             ${dirs.map(d => `<option value="${esc(d.id)}" ${rep.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
                                         </select>
                                     </div>
@@ -3116,7 +3205,7 @@
                             </td>
                             <td style="text-align:right;white-space:nowrap;">
                                 <div style="display:inline-flex;flex-direction:column;align-items:flex-end;gap:6px;">
-                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">Edit fields</button>
+                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">${isExpanded ? 'Hide' : 'Open'}</button>
                                     ${reps.length > 1 ? `<button type="button" onclick="kycV2.removeAuthRep(${idx}, ${rIdx})" style="display:inline-flex;align-items:center;gap:3px;background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;padding:0;font-family:inherit;" onmouseover="this.style.color='#e11d48'" onmouseout="this.style.color='#94a3b8'">${SVG.trash}<span>Remove</span></button>` : ''}
                                 </div>
                             </td>
@@ -3148,7 +3237,7 @@
                                 ${!uIsCorp && (dirs.length > 0 || reps.length > 0) ? `
                                     <div style="margin-top:8px;padding-top:6px;border-top:1px solid #fde68a;">
                                         <select class="sc-kyc-select" style="font-size:11px;padding:4px 8px;" onchange="kycV2.copyFromPerson('${uPath}', this.value)">
-                                            <option value="">Copy director or auth rep...</option>
+                                            <option value="">Same As (Director or Auth Rep)...</option>
                                             ${dirs.map(d => `<option value="${esc(d.id)}" ${u.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
                                             ${reps.map((r, ri) => `<option value="${esc(r.id)}" ${u.sameAsDirectorId === r.id ? 'selected' : ''}>Auth Rep ${ri + 1}${r.fullName ? ' (' + esc(r.fullName) + ')' : ''}</option>`).join('')}
                                         </select>
@@ -3160,7 +3249,7 @@
                                 ${uIsCorp ? `
                                     <div style="border-radius:8px;border:1px solid #fde68a;background:#ffffff;padding:10px;font-size:11.5px;color:#475569;line-height:1.45;">
                                         <strong style="display:block;font-size:10px;text-transform:uppercase;color:#92400e;margin-bottom:3px;">Corporate Holding UBO</strong>
-                                        ${u.isPubliclyListed ? `Publicly listed exemption: ${esc(u.listedExchangeDetails || 'Pending details')}` : 'Click Edit fields to identify natural person UBOs behind this corporate entity or apply listed exemption.'}
+                                        ${u.isPubliclyListed ? `Publicly listed exemption: ${esc(u.listedExchangeDetails || 'Pending details')}` : 'Click Open to identify natural person UBOs behind this corporate entity or apply listed exemption.'}
                                     </div>
                                 ` : `
                                     <div style="margin-bottom:8px;">
@@ -3182,7 +3271,7 @@
                             </td>
                             <td style="text-align:right;white-space:nowrap;">
                                 <div style="display:inline-flex;flex-direction:column;align-items:flex-end;gap:6px;">
-                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">Edit fields</button>
+                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">${isExpanded ? 'Hide' : 'Open'}</button>
                                     ${ubos.length > 1 ? `<button type="button" onclick="kycV2.removeUbo(${idx}, ${uIdx}, null)" style="display:inline-flex;align-items:center;gap:3px;background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;padding:0;font-family:inherit;" onmouseover="this.style.color='#e11d48'" onmouseout="this.style.color='#94a3b8'">${SVG.trash}<span>Remove</span></button>` : ''}
                                 </div>
                             </td>
@@ -3217,7 +3306,7 @@
                                         <h4 style="margin:0;font-size:14px;font-weight:700;color:#0f172a;">${esc(slotLabel(sh))}${sh.fullName ? ' — ' + esc(sh.fullName) : ''}</h4>
                                         <p style="margin:2px 0 0;font-size:12px;color:#64748b;">${isCorp ? 'Review extracted corporate entity details, share allocation, authorised representatives, and UBOs.' : 'Review extracted details, enter contact info, or update shareholding allocation.'}</p>
                                     </div>
-                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="padding:6px 14px;font-size:12px;font-weight:600;color:#334155;background:#f1f5f9;border:none;border-radius:8px;cursor:pointer;font-family:inherit;">Done</button>
+                                    <button type="button" onclick="kycV2.toggleExpand('sh', ${idx})" style="padding:6px 14px;font-size:12px;font-weight:600;color:#334155;background:#f1f5f9;border:none;border-radius:8px;cursor:pointer;font-family:inherit;">Hide</button>
                                 </div>
                                 ${renderFullRecordEditor(w, pathStr, sh, {
                                     isShareholder: true,
@@ -3702,11 +3791,11 @@
                             <button type="button" onclick="kycV2.toggleExpand('autoCtrl', '${esc(sh.id)}')" style="width:100%;background:none;border:none;padding:10px 8px;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;text-align:left;font-family:inherit;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
                                 <div>
                                     <div style="font-size:13.5px;font-weight:700;color:#0f172a;">Controller ${i + 1}${sh.fullName ? ` — ${esc(sh.fullName)}` : ' Details'}</div>
-                                    <div style="font-size:11.5px;color:#64748b;margin-top:2px;">${isOpen ? 'Click to hide details' : 'Auto-filled from shareholder details · Click to view or edit'}</div>
+                                    <div style="font-size:11.5px;color:#64748b;margin-top:2px;">${isOpen ? 'Click Hide to collapse details' : 'Auto-filled from shareholder details · Click Open to view or edit'}</div>
                                 </div>
                                 <div style="display:flex;align-items:center;gap:10px;">
                                     <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#047857;">${SVG.checkCircle}<span>Registrable Controller (${esc(formatShareholderAllocLabel(sh, cap))})</span></span>
-                                    <span style="font-size:12px;color:#64748b;">${isOpen ? '⌃' : '⌄'}</span>
+                                    <span style="font-size:12px;font-weight:600;color:#2563eb;">${isOpen ? 'Hide ⌃' : 'Open ⌄'}</span>
                                 </div>
                             </button>
                             ${isOpen && shIdx >= 0 ? `
@@ -3758,9 +3847,9 @@
                                             <button type="button" onclick="kycV2.toggleExpand('addCtrl', '${esc(c.id)}')" style="flex:1;background:none;border:none;padding:6px 8px;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;text-align:left;font-family:inherit;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
                                                 <div>
                                                     <div style="font-size:13.5px;font-weight:700;color:#0f172a;">Additional Controller ${idx + 1} — ${esc(linkedDir.fullName || slotLabel(linkedDir))}</div>
-                                                    <div style="font-size:11.5px;color:#64748b;">${showBody ? 'Click to hide details' : `Auto-filled from ${esc(slotLabel(linkedDir))} · Click to view or edit`}</div>
+                                                    <div style="font-size:11.5px;color:#64748b;">${showBody ? 'Click Hide to collapse details' : `Auto-filled from ${esc(slotLabel(linkedDir))} · Click Open to view or edit`}</div>
                                                 </div>
-                                                <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#047857;">${SVG.checkCircle}<span>Existing Director ${showBody ? '⌃' : '⌄'}</span></span>
+                                                <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#047857;">${SVG.checkCircle}<span>Existing Director (${showBody ? 'Hide ⌃' : 'Open ⌄'})</span></span>
                                             </button>
                                         ` : `<h4 style="margin:0;font-size:14px;font-weight:700;color:#0f172a;">Additional Controller ${idx + 1}</h4>`}
                                         <button type="button" onclick="kycV2.removeControllerEntry(${idx})" style="display:inline-flex;align-items:center;gap:4px;background:none;border:none;color:#64748b;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;" onmouseover="this.style.color='#e11d48'" onmouseout="this.style.color='#64748b'">${SVG.trash}<span>Remove</span></button>
@@ -3833,7 +3922,7 @@
         `;
     }
 
-    // --- STEP 7: REVIEW CLIENT KYC + SUBMITTED DOSSIER ---
+    // --- STEP 7: REVIEW YOUR DETAILS + SUBMITTED DOSSIER ---
     function renderReviewStep(w) {
         const d = w.data;
         const companyName = (d.names && d.names[0]) ? d.names[0] : (d.companyName || '—');
@@ -3974,7 +4063,7 @@
 
         return `
             <div style="text-align:center;max-width:680px;margin:8px auto 12px;">
-                <h2 style="margin:0 0 6px;font-size:26px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">Review Client KYC</h2>
+                <h2 style="margin:0 0 6px;font-size:26px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">Review Your Details</h2>
                 <p style="margin:0;font-size:13.5px;color:#64748b;line-height:1.5;">Verify that all officer counts, OCR-captured IDs, residential addresses, share capital details, emails, and contact details match your selected structure for <strong style="color:#0f172a;">${esc(companyName)}</strong>.</p>
             </div>
 
@@ -4249,10 +4338,16 @@
                     </span>
                 </label>
 
+                ${uiState.submitError ? `
+                    <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:#b91c1c;">
+                        <span><strong>Submission failed:</strong> ${esc(uiState.submitError)}</span>
+                        <button type="button" onclick="kycV2.submitFinalKyc()" style="padding:5px 12px;border-radius:8px;border:1px solid #fca5a5;background:#fff;color:#991b1b;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;">Try Again</button>
+                    </div>
+                ` : ''}
+
                 <div style="display:flex;justify-content:flex-end;">
-                    <button type="button" class="sc-kyc-cta" onclick="kycV2.submitFinalKyc()">
-                        <span>${w.isPortalAdapter ? 'Submit Client KYC &amp; Onboarding' : 'Continue to Pricing &amp; Review'}</span>
-                        ${SVG.chevronRight}
+                    <button type="button" class="sc-kyc-cta" ${uiState.isSubmitting ? 'disabled style="opacity:0.65;cursor:not-allowed;"' : ''} onclick="kycV2.submitFinalKyc()">
+                        ${uiState.isSubmitting ? `<span class="sc-spin" style="display:inline-flex;align-items:center;">${SVG.spin}</span><span>Submitting...</span>` : `<span>${w.isPortalAdapter ? 'Submit' : 'Continue to Pricing &amp; Review'}</span>${SVG.chevronRight}`}
                     </button>
                 </div>
             </div>
@@ -4324,6 +4419,15 @@
                 ${!uiState.submittedView ? renderStructurePill(w) : ''}
                 ${bodyHtml}
                 ${uiState.showContactDetailsModal ? renderContactDetailsModal(w) : ''}
+                ${uiState.isSubmitting ? `
+                    <div style="position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;">
+                        <div style="background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 60px rgba(15,23,42,0.22);max-width:390px;width:100%;padding:28px 24px;text-align:center;">
+                            <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:50%;border:4px solid #dbeafe;border-top-color:#2563eb;" class="sc-spin"></div>
+                            <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;color:#0f172a;">Submitting your application...</h3>
+                            <p style="margin:0;font-size:12.5px;color:#64748b;line-height:1.5;">Please wait while we securely save your details and confirm with the server.</p>
+                        </div>
+                    </div>
+                ` : ''}
             </div>
         `;
     };
@@ -4705,23 +4809,46 @@
                 container.innerHTML = window.renderStep2V2(adapter, {}, bannerHtml);
                 restoreFocus();
             },
-            save() {
+            save(immediate = false) {
                 portalState._v2Dirty = true;
+                const builtNow = buildSyncPayload(adapter.data, false);
+                builtNow.steps[builtNow.steps.length - 1].data = builtNow.kycState;
+                if (portalState.requirements) {
+                    Object.assign(portalState.requirements, {
+                        localDirectors: builtNow.kycState.localDirectors,
+                        foreignDirectors: builtNow.kycState.foreignDirectors,
+                        individualShareholders: builtNow.kycState.individualShareholders,
+                        corporateShareholders: builtNow.kycState.corporateShareholders,
+                        needNomineeDirector: builtNow.kycState.needNomineeDirector,
+                        directorKycRecords: builtNow.kycState.directorKycRecords,
+                        shareholderKycRecords: builtNow.kycState.shareholderKycRecords,
+                        shareCapital: builtNow.kycState.shareCapital,
+                        financialYearEnd: builtNow.kycState.financialYearEnd,
+                        _structureEditedInPortal: builtNow.kycState._structureEditedInPortal
+                    });
+                }
                 clearTimeout(portalSaveTimer);
                 portalSaveTimer = setTimeout(async () => {
-                    if (!portalState.onboardingId) return;
                     const built = buildSyncPayload(adapter.data, false);
                     built.steps[built.steps.length - 1].data = built.kycState;
-                    for (const st of built.steps) {
-                        try {
-                            await fetch(`/api/onboarding/${portalState.onboardingId}/step/${st.key}`, {
-                                method: 'PATCH',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ data: st.data, status: st.status })
-                            });
-                        } catch (e) {}
+                    const reqs = [];
+                    if (portalState.onboardingId) {
+                        reqs.push(fetch(`/api/onboarding/${portalState.onboardingId}/step/kyc_v2`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ data: built.kycState, status: 'in_progress' })
+                        }).catch(() => {}));
                     }
-                }, 650);
+                    const appId = portalState.requirementId || portalState.requirements?.applicationReferenceNo;
+                    if (appId) {
+                        reqs.push(fetch(`/api/requirements/public/${encodeURIComponent(appId)}/kyc-submit`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(built.kycState)
+                        }).catch(() => {}));
+                    }
+                    if (reqs.length) await Promise.all(reqs);
+                }, immediate ? 0 : 450);
             },
             goToStep2SubStep(idx) {
                 uiState.submittedView = false;
@@ -4751,10 +4878,15 @@
                 }
             },
             async submitKycOnboarding() {
+                if (uiState.isSubmitting) return;
                 if (!this.data.declaration?.confirmed) {
                     alert('Please confirm the statutory declaration checkbox before submitting.');
                     return;
                 }
+                uiState.isSubmitting = true;
+                uiState.submitError = null;
+                this.render();
+
                 const now = new Date();
                 const randNum = Math.floor(1000 + Math.random() * 9000);
                 if (!this.data.kycSubmissionRef) this.data.kycSubmissionRef = `ACRA-KYC-2026-${randNum}`;
@@ -4763,39 +4895,60 @@
                 const built = buildSyncPayload(this.data, true);
                 built.steps[built.steps.length - 1].data = built.kycState;
 
-                if (portalState.onboardingId) {
-                    for (const st of built.steps) {
-                        try {
-                            await fetch(`/api/onboarding/${portalState.onboardingId}/step/${st.key}`, {
-                                method: 'PATCH',
+                try {
+                    const requests = [];
+                    if (portalState.onboardingId) {
+                        built.steps.forEach(st => {
+                            requests.push(
+                                fetch(`/api/onboarding/${portalState.onboardingId}/step/${st.key}`, {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ data: st.data, status: 'submitted' })
+                                }).then(r => ({ kind: 'step', ok: r.ok, status: r.status }))
+                            );
+                        });
+                        requests.push(
+                            fetch(`/api/onboarding/${portalState.onboardingId}/submit`, {
+                                method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ data: st.data, status: 'submitted' })
-                            });
-                        } catch (e) {}
+                                body: JSON.stringify({ requirements: portalState.requirements || {}, kycFormData: built.kycState })
+                            }).then(async r => {
+                                if (!r.ok) {
+                                    const errBody = await r.json().catch(() => ({}));
+                                    throw new Error(errBody.message || errBody.error || `Server error (${r.status})`);
+                                }
+                                return { kind: 'submit', data: await r.json().catch(() => ({})) };
+                            })
+                        );
                     }
-                    try {
-                        await fetch(`/api/onboarding/${portalState.onboardingId}/submit`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ requirements: portalState.requirements || {}, kycFormData: built.kycState })
-                        });
-                    } catch (e) {}
-                }
 
-                const appId = portalState.requirementId || portalState.requirements?.applicationReferenceNo;
-                if (appId) {
-                    try {
-                        await fetch(`/api/requirements/public/${encodeURIComponent(appId)}/kyc-submit`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(built.kycState)
-                        });
-                    } catch (e) {}
-                }
+                    const appId = portalState.requirementId || portalState.requirements?.applicationReferenceNo;
+                    if (appId) {
+                        requests.push(
+                            fetch(`/api/requirements/public/${encodeURIComponent(appId)}/kyc-submit`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(built.kycState)
+                            }).then(async r => {
+                                if (!r.ok && !portalState.onboardingId) {
+                                    throw new Error(`Submission failed (${r.status})`);
+                                }
+                                return { kind: 'kyc_submit', ok: r.ok };
+                            })
+                        );
+                    }
 
-                uiState.submittedView = true;
-                this.render();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                    await Promise.all(requests);
+                    uiState.isSubmitting = false;
+                    uiState.submitError = null;
+                    uiState.submittedView = true;
+                    this.render();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                } catch (err) {
+                    uiState.isSubmitting = false;
+                    uiState.submitError = (err && err.message) ? err.message : 'Unable to submit your application. Please try again.';
+                    this.render();
+                }
             }
         };
 
