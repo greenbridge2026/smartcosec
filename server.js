@@ -968,11 +968,12 @@ const syncKycStateToDb = (db, ob, kycData, opts = {}) => {
         }
     }
 
-    const reqDoc = (db.requirements || []).find(r =>
-        (opts.requirementId && (r.id === opts.requirementId || r.id === String(opts.requirementId).replace(/^APP-/, 'SRV-'))) ||
+    const matchReqs = (db.requirements || []).filter(r =>
+        (opts.requirementId && (r.id === opts.requirementId || r.id === String(opts.requirementId).replace(/^APP-/, 'SRV-') || r.applicationReferenceNo === opts.requirementId)) ||
         (obClientId && r.userId === obClientId) ||
         (obEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === obEmail)
-    );
+    ).sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0));
+    const reqDoc = matchReqs[0] || null;
     let structureChangedDesc = '';
     if (reqDoc) {
         if (!reqDoc.data) reqDoc.data = {};
@@ -994,6 +995,17 @@ const syncKycStateToDb = (db, ob, kycData, opts = {}) => {
         if (Array.isArray(kycData.directorKycRecords)) reqDoc.data.directors = kycData.directorKycRecords;
         if (Array.isArray(kycData.shareholderKycRecords)) reqDoc.data.shareholders = kycData.shareholderKycRecords;
         reqDoc.updatedAt = nowTs;
+        (db.applications || []).forEach(appEntry => {
+            if (
+                appEntry.rawId === reqDoc.id ||
+                appEntry.id === reqDoc.id ||
+                (obClientId && appEntry.clientId === obClientId) ||
+                (obEmail && appEntry.clientEmail && String(appEntry.clientEmail).trim().toLowerCase() === obEmail)
+            ) {
+                appEntry.data = overlayOnboardingKycOnData(db, reqDoc, { ...(appEntry.data || {}), ...reqDoc.data });
+                appEntry.updatedAt = nowTs;
+            }
+        });
 
         const nextCounts = `${reqDoc.data.localDirectors ?? 1}/${reqDoc.data.foreignDirectors ?? 0}/${reqDoc.data.individualShareholders ?? 1}/${reqDoc.data.corporateShareholders ?? 0}`;
         if (prevCounts !== nextCounts) {
@@ -1206,9 +1218,17 @@ app.get('/api/admin/applications/:id', (req, res) => {
     const db = getDb();
     const rawId = String(req.params.id || '').trim();
     const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const reqMatches = (db.requirements || [])
+        .filter(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId)
+        .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0));
+    const latestMatchedReq = reqMatches[0] || null;
     let appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
+    if (appRecord) {
+        const refReq = latestMatchedReq || (appRecord.clientId ? (db.requirements || []).filter(r => r.userId === appRecord.clientId).sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))[0] : null);
+        appRecord = { ...appRecord, data: overlayOnboardingKycOnData(db, refReq || { userId: appRecord.clientId, updatedAt: appRecord.updatedAt || 0 }, { ...(refReq?.data || {}), ...(appRecord.data || {}) }) };
+    }
     if (!appRecord) {
-        const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+        const reqDoc = latestMatchedReq;
         const srv = (db.services || []).find(s => s.serviceId === rawId || s.serviceId === srvId);
         if (reqDoc || srv) {
             const d = (reqDoc && reqDoc.data) || {};
@@ -1822,7 +1842,9 @@ app.get('/api/clients/:id/invoices', (req, res) => {
     const allowedIds = new Set([id]);
     if (matchedUser?.id) allowedIds.add(matchedUser.id);
     if (matchedClient?.clientId) allowedIds.add(matchedClient.clientId);
-    const clientInvoices = (db.invoices || []).filter(i => allowedIds.has(String(i.clientId || '')));
+    const userReqs = new Set((db.requirements || []).filter(r => allowedIds.has(String(r.userId || '')) || (matchedUser?.email && String(r.data?.contact?.email || '').toLowerCase() === matchedUser.email.toLowerCase())).map(r => r.id));
+    const userObs = new Set((db.onboarding || []).filter(o => allowedIds.has(String(o.clientId || '')) || (matchedUser?.email && String(o.clientEmail || '').toLowerCase() === matchedUser.email.toLowerCase())).map(o => o.id));
+    const clientInvoices = (db.invoices || []).filter(i => allowedIds.has(String(i.clientId || '')) || (i.requirementId && userReqs.has(i.requirementId)) || (i.onboardingId && userObs.has(i.onboardingId)));
     res.json(clientInvoices);
 });
 
@@ -1920,6 +1942,7 @@ const applyMockPaymentDecision = (db, reqDoc, ob, body) => {
         paymentDiscountAmount: discountAmount,
         paymentDiscountLabel: discountLabel,
         paymentTotalAmount: finalPayable,
+        paymentAmount: finalPayable,
         paymentItems: items,
         paymentInvoiceId: inv.id,
         paymentNotes: notes,
@@ -1954,11 +1977,17 @@ app.post(['/api/admin/applications/:id/payment-decision', '/api/applications/:id
     const db = getDb();
     const rawId = String(req.params.id || '').trim();
     const srvId = rawId.replace(/^APP-/, 'SRV-');
-    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    const reqDoc = (db.requirements || [])
+        .filter(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId)
+        .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0] || null;
     const appRec = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
     if (!reqDoc && !appRec) return res.status(404).json({ error: 'Application not found' });
     const uid = reqDoc?.userId || appRec?.clientId || '';
-    const ob = uid ? (db.onboarding || []).find(o => o.clientId === uid) : null;
+    const uEmail = String(reqDoc?.data?.contact?.email || appRec?.clientEmail || '').trim().toLowerCase();
+    const ob = (db.onboarding || []).find(o =>
+        (uid && o.clientId === uid) ||
+        (uEmail && o.clientEmail && String(o.clientEmail).trim().toLowerCase() === uEmail)
+    ) || null;
     const result = applyMockPaymentDecision(db, reqDoc || appRec, ob, req.body || {});
     if (result.error) return res.status(result.status || 400).json({ error: result.error });
     saveDb(db);
@@ -2048,7 +2077,7 @@ app.get('/api/documents', (req, res) => {
             return cIdMatch || coMatch;
         });
     }
-    const docs = list.map(d => {
+    const docsRaw = list.map(d => {
         const cid = String(d.clientId || '');
         const client = (db.clients || []).find(c => c.clientId === cid || c.id === cid);
         return {
@@ -2060,7 +2089,30 @@ app.get('/api/documents', (req, res) => {
                 : 'Unknown')
         };
     });
-    res.json(docs);
+    const normDocKey = (d) => {
+        let fn = String(d.fileName || '').trim();
+        if (!fn) {
+            const m = String(d.name || d.title || '').match(/\(([^()]+\.[a-z0-9]{2,5})\)\s*$/i);
+            if (m) fn = m[1];
+        }
+        const keyName = (fn || String(d.name || d.title || '')).trim().toLowerCase();
+        return keyName ? `${String(d.clientId || '').toLowerCase()}::${keyName}` : String(d.id || Math.random());
+    };
+    const seenDocMap = new Map();
+    docsRaw.forEach(d => {
+        const k = normDocKey(d);
+        const existing = seenDocMap.get(k);
+        if (!existing) {
+            seenDocMap.set(k, d);
+        } else {
+            const existingNamed = existing.name && !String(existing.name).startsWith('-');
+            const currentNamed = d.name && !String(d.name).startsWith('-');
+            if ((!existingNamed && currentNamed) || (!existing.sourcePartyId && d.sourcePartyId)) {
+                seenDocMap.set(k, d);
+            }
+        }
+    });
+    res.json(Array.from(seenDocMap.values()));
 });
 
 // --- STATIC CONTENT ENDPOINTS ---
@@ -2168,7 +2220,7 @@ app.get('/api/requirements', (req, res) => {
         || (resolvedEmail ? (db.requirements || []).find(r => r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === resolvedEmail) : null);
     if (!requirement) {
         requirement = {
-            id: 'SRV-' + (5000 + (db.services || []).length + 1),
+            id: 'SRV-' + Date.now().toString().slice(-6) + Math.floor(10 + Math.random() * 89),
             userId: userId,
             status: 'pending',
             data: {},
@@ -2211,7 +2263,7 @@ app.post('/api/requirements', (req, res) => {
         || (resolvedEmail ? (db.requirements || []).find(r => r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === resolvedEmail) : null);
     if (!requirement) {
         requirement = {
-            id: 'SRV-' + (5000 + (db.services || []).length + 1),
+            id: 'SRV-' + Date.now().toString().slice(-6) + Math.floor(10 + Math.random() * 89),
             userId: userId,
             status: 'pending',
             data: req.body || {},
@@ -2990,9 +3042,24 @@ app.get('/api/onboarding/client/:clientId', (req, res) => {
         isNew = true;
     }
 
-    // Sync from requirements
-    const requirement = (db.requirements || []).find(r => r.userId === clientId);
-    if (requirement && requirement.data) {
+    // Sync from latest matching requirement (by userId or email)
+    const requirement = (db.requirements || [])
+        .filter(r => r.userId === clientId || (ob.clientEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === String(ob.clientEmail).trim().toLowerCase()))
+        .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0];
+    if (requirement) {
+        const payKeys = [
+            'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
+            'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
+            'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
+            'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
+            'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt'
+        ];
+        if (requirement.paymentDecision && requirement.paymentDecision !== 'NOT_SET' && (!ob.paymentDecision || ob.paymentDecision === 'NOT_SET' || Number(requirement.paymentDecidedAt || 0) >= Number(ob.paymentDecidedAt || 0))) {
+            payKeys.forEach(k => { if (requirement[k] !== undefined) ob[k] = requirement[k]; });
+            if (ob.paymentTotalAmount != null && ob.paymentAmount == null) ob.paymentAmount = ob.paymentTotalAmount;
+        }
+    }
+    if (requirement && requirement.data && !ob.dynamicSteps?.kyc_v2?.data) {
         const reqData = requirement.data;
         let changed = false;
 
@@ -3319,7 +3386,11 @@ app.post('/api/requirements/public/:id/kyc-submit', (req, res) => {
     const rawId = String(req.params.id || '').trim();
     const srvId = rawId.replace(/^APP-/, 'SRV-');
     const body = req.body || {};
-    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId);
+    const reqEmail = String(body?.contact?.email || '').trim().toLowerCase();
+    const reqDoc = (db.requirements || []).filter(r =>
+        r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId || r.userId === rawId ||
+        (reqEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === reqEmail)
+    ).sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0];
     if (!reqDoc) return res.status(404).json({ error: 'Application not found' });
 
     const ob = (db.onboarding || []).find(o =>

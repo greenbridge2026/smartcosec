@@ -528,7 +528,21 @@ function switchTab(tab) {
         case 'documents': title.innerText = 'Company Documents'; renderDocuments(view); break;
         case 'directors': title.innerText = 'Directors & Shareholders Particulars'; renderDirectorsView(view); break;
         case 'tasks': title.innerText = 'Tasks & Requests Hub'; renderTasksClientView(view); break;
-        case 'billing': title.innerText = 'Billing & Invoices'; renderBilling(view); break;
+        case 'billing':
+            title.innerText = 'Billing & Invoices';
+            renderBilling(view);
+            if (state.user?.id) {
+                Promise.all([
+                    fetch(`/api/onboarding/client/${state.user.id}?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch(`/api/clients/${state.user.id}/invoices?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null)
+                ]).then(([freshOb, freshInvs]) => {
+                    let dirty = false;
+                    if (freshOb) { state.onboarding = freshOb; dirty = true; }
+                    if (Array.isArray(freshInvs)) { state.invoices = freshInvs; dirty = true; }
+                    if (dirty && state.currentTab === 'billing') renderBilling(view);
+                });
+            }
+            break;
         case 'blogs': title.innerText = 'Corporate Regulatory Blogs & Insights'; renderBlogsView(view); break;
         case 'settings': title.innerText = 'Account Settings'; renderClientSettings(view); break;
         case 'onboarding': title.innerText = 'Onboarding Journey'; renderOnboarding(view); break;
@@ -908,6 +922,21 @@ async function renderOnboarding(container) {
             } else if (!state.requirements) {
                 state.requirements = {};
             }
+            if (reqJson.id) {
+                state.requirements.id = reqJson.id;
+                state.requirementId = reqJson.id;
+            }
+            if (reqJson.applicationReferenceNo) {
+                state.requirements.applicationReferenceNo = reqJson.applicationReferenceNo;
+            }
+            ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes'].forEach(pk => {
+                if (reqJson[pk] !== undefined && reqJson[pk] !== null) {
+                    state.requirements[pk] = reqJson[pk];
+                    if (state.onboarding && (state.onboarding[pk] === undefined || state.onboarding[pk] === null || state.onboarding.paymentDecision === 'NOT_SET')) {
+                        state.onboarding[pk] = reqJson[pk];
+                    }
+                }
+            });
             reqData = state.requirements;
             if (reqData.localDirectors == null && reqData.localDirectorsCount != null) reqData.localDirectors = reqData.localDirectorsCount;
             if (reqData.foreignDirectors == null && reqData.foreignDirectorsCount != null) reqData.foreignDirectors = reqData.foreignDirectorsCount;
@@ -1125,17 +1154,46 @@ async function renderOnboarding(container) {
     }
 }
 
+function computePaymentBreakdown(srcObj) {
+    const r = srcObj || {};
+    const cur = r.paymentCurrency || r.currency || 'SGD';
+    const itemsSum = Array.isArray(r.paymentItems) && r.paymentItems.length > 0
+        ? r.paymentItems.reduce((s, it) => s + Math.max(0, Number(it.amount || 0)), 0)
+        : 0;
+    const orig = Number(r.paymentOriginalAmount ?? r.originalAmount ?? (itemsSum || r.paymentTotalAmount || r.paymentAmount || r.totalFee || 0));
+    const discType = String(r.paymentDiscountType || r.discountType || 'none').toLowerCase();
+    const discVal = Number(r.paymentDiscountValue ?? r.discountValue ?? 0);
+    let discAmt = Number(r.paymentDiscountAmount ?? r.discountAmount ?? 0);
+    if (discAmt <= 0 && orig > 0 && discVal > 0) {
+        if (discType === 'percentage') discAmt = Math.round(orig * (Math.min(100, discVal) / 100) * 100) / 100;
+        else if (discType === 'fixed') discAmt = Math.round(Math.min(orig, discVal) * 100) / 100;
+    }
+    const rawFinal = r.paymentTotalAmount ?? r.totalAmount ?? r.paymentAmount ?? r.totalFee;
+    const finalAmt = rawFinal != null ? Number(rawFinal) : Math.max(0, Math.round((orig - discAmt) * 100) / 100);
+    const discLabel = r.paymentDiscountLabel || r.discountLabel || (discType === 'percentage' ? `Discount (${discVal}%)` : 'Discount');
+    return { cur, orig, discAmt, discType, discVal, discLabel, finalAmt };
+}
+
 function prependOnboardingPaymentBannerIfNeeded(container, ob) {
     if (!container || state.paymentCompleted) return;
-    const payStatus = (ob?.paymentStatus || state.paymentStatus || '').toUpperCase();
-    const payDecision = (ob?.paymentDecision || state.paymentDecision || '').toUpperCase();
+    const payStatus = (ob?.paymentStatus || state.requirements?.paymentStatus || state.paymentStatus || '').toUpperCase();
+    const payDecision = (ob?.paymentDecision || state.requirements?.paymentDecision || state.paymentDecision || '').toUpperCase();
     const onboardingId = ob?.id || state.onboardingId || '';
-    const requirementId = state.requirements?.id || '';
+    const requirementId = state.requirements?.id || state.requirementId || '';
     if (payDecision === 'COLLECT_NOW' && payStatus === 'PENDING' && (onboardingId || requirementId)) {
         const existing = container.querySelector('#onboarding-payment-required-banner');
         if (existing) existing.remove();
-        const totalDue = ob?.paymentAmount || state.requirements?.totalFee || state.requirements?.paymentAmount || '';
-        const amountLabel = totalDue ? ` ($${Number(totalDue).toLocaleString()})` : '';
+        const paySrc = (ob?.paymentTotalAmount != null || (ob?.paymentDiscountAmount || 0) > 0) ? ob : (state.requirements?.paymentTotalAmount != null ? state.requirements : ob);
+        const bd = computePaymentBreakdown(paySrc);
+        const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const amountLabel = bd.finalAmt > 0 ? ` (${bd.cur} ${fmt(bd.finalAmt)})` : '';
+        const discountBreakdown = bd.discAmt > 0
+            ? `<div class="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-white/80 border border-amber-200 text-[11px]">
+                    <span class="text-slate-500">Original: <span class="line-through font-semibold">${bd.cur} ${fmt(bd.orig)}</span></span>
+                    <span class="text-emerald-700 font-bold">${bd.discLabel}: -${bd.cur} ${fmt(bd.discAmt)}</span>
+                    <span class="text-blue-700 font-extrabold">Final Payable: ${bd.cur} ${fmt(bd.finalAmt)}</span>
+               </div>`
+            : '';
         const banner = document.createElement('div');
         banner.id = 'onboarding-payment-required-banner';
         banner.className = 'mb-6 p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm';
@@ -1147,10 +1205,11 @@ function prependOnboardingPaymentBannerIfNeeded(container, ob) {
                 <div>
                     <h3 class="text-sm font-bold text-slate-900">Payment Required to Unlock Full Dashboard${amountLabel}</h3>
                     <p class="text-xs text-slate-600 mt-0.5">Other dashboard menus are locked until your onboarding payment is completed. You can upload your documents below and complete payment anytime.</p>
+                    ${discountBreakdown}
                 </div>
             </div>
             <button type="button" onclick="${onboardingId ? `confirmClientOnboardingPayment('${onboardingId}')` : `confirmClientPayment('${requirementId}', '')`}" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/20 transition-all cursor-pointer shrink-0">
-                Pay Now to Unlock Dashboard
+                Pay Now (${bd.finalAmt > 0 ? bd.cur + ' ' + fmt(bd.finalAmt) : 'Unlock Dashboard'})
             </button>
         `;
         container.prepend(banner);
@@ -7345,22 +7404,28 @@ window.renderProfile = renderProfile;
 window.renderCompanyDetailView = renderProfile;
 
 function renderBilling(container) {
-    const ob = state.onboarding || null;
+    const obSrc = (state.onboarding && state.onboarding.paymentDecision && state.onboarding.paymentDecision !== 'NOT_SET')
+        ? state.onboarding
+        : (state.requirements && state.requirements.paymentDecision && state.requirements.paymentDecision !== 'NOT_SET' ? state.requirements : state.onboarding);
+    const ob = obSrc || state.onboarding || null;
     const pendingPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PENDING';
     const paidPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PAID';
     const deferredPreAcra = ob && ob.paymentDecision === 'COLLECT_LATER';
-    const totalPending = (state.invoices || [])
+
+    const bd = computePaymentBreakdown(ob);
+    const obOrig = bd.orig;
+    const obDisc = bd.discAmt;
+    const obFinal = bd.finalAmt;
+    const obCur = bd.cur;
+    const obDiscLabel = bd.discLabel;
+
+    let totalPending = (state.invoices || [])
         .filter(inv => String(inv.status || '').toLowerCase() !== 'paid')
         .reduce((sum, inv) => sum + (inv.totalAmount != null ? Number(inv.totalAmount) : (parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0)), 0);
+    if (pendingPreAcra && totalPending === 0 && obFinal > 0) totalPending = obFinal;
     const totalPaid = (state.invoices || [])
         .filter(inv => String(inv.status || '').toLowerCase() === 'paid')
         .reduce((sum, inv) => sum + (inv.totalAmount != null ? Number(inv.totalAmount) : (parseFloat(String(inv.amount || '0').replace(/[^0-9.]/g, '')) || 0)), 0);
-
-    const obOrig = Number(ob?.paymentOriginalAmount || 0);
-    const obDisc = Number(ob?.paymentDiscountAmount || 0);
-    const obFinal = Number(ob?.paymentTotalAmount || 0);
-    const obCur = ob?.paymentCurrency || 'SGD';
-    const obDiscLabel = ob?.paymentDiscountLabel || (ob?.paymentDiscountType === 'percentage' ? `Discount (${ob?.paymentDiscountValue || 0}%)` : 'Discount');
 
     const preAcraCard = pendingPreAcra ? `
         <div class="premium-card border-2 border-amber-300 bg-amber-50/60 p-6 space-y-4">
@@ -7436,7 +7501,8 @@ function renderBilling(container) {
                 <div class="premium-card bg-blue-600 text-white border-none p-8 flex flex-col justify-between">
                     <div>
                         <p class="text-blue-100 text-[10px] font-bold uppercase tracking-widest mb-2">Outstanding Balance</p>
-                        <h2 class="text-3xl font-extrabold mb-1">SGD ${totalPending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h2>
+                        <h2 class="text-3xl font-extrabold mb-1">${obCur} ${totalPending.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h2>
+                        ${pendingPreAcra && obDisc > 0 ? `<p class="text-[11px] text-emerald-200 font-semibold mb-1">Original ${obCur} ${obOrig.toFixed(2)} • ${obDiscLabel}: -${obCur} ${obDisc.toFixed(2)}</p>` : ''}
                         <p class="text-xs text-blue-200">${totalPending > 0 ? 'Pending invoice payment' : 'All invoices settled'}</p>
                     </div>
                     ${pendingPreAcra ? `<button type="button" onclick="confirmClientOnboardingPayment('${ob.id}')" class="mt-8 w-full py-3 bg-white text-blue-600 rounded-xl font-bold text-sm hover:bg-blue-50 transition-all cursor-pointer">Pay Now</button>` : ''}

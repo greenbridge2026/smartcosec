@@ -760,13 +760,29 @@
         };
     }
 
-    // --- Focus Preservation for Smooth Typing ---
+    // --- Focus & Scroll Preservation for Smooth Typing ---
     let pendingFocusKey = null;
     let pendingSelStart = null;
     let pendingSelEnd = null;
+    let pendingScrollX = null;
+    let pendingScrollY = null;
+    let pendingAncestorScrolls = [];
+    let focusLockDepth = 0;
 
     function captureFocus() {
+        focusLockDepth += 1;
+        if (focusLockDepth > 1 && pendingFocusKey !== null) return;
+        pendingScrollX = window.scrollX || window.pageXOffset || 0;
+        pendingScrollY = window.scrollY || window.pageYOffset || 0;
+        pendingAncestorScrolls = [];
         const el = document.activeElement;
+        let cur = el ? el.parentElement : null;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+            if (cur.scrollTop > 0 || cur.scrollLeft > 0) {
+                pendingAncestorScrolls.push({ el: cur, top: cur.scrollTop, left: cur.scrollLeft });
+            }
+            cur = cur.parentElement;
+        }
         if (el && el.dataset && el.dataset.kycFocus) {
             pendingFocusKey = el.dataset.kycFocus;
             try {
@@ -781,16 +797,40 @@
         }
     }
 
+    function applySavedScroll() {
+        if (pendingAncestorScrolls && pendingAncestorScrolls.length) {
+            pendingAncestorScrolls.forEach(s => {
+                if (s.el && s.el.isConnected) {
+                    s.el.scrollTop = s.top;
+                    s.el.scrollLeft = s.left;
+                }
+            });
+        }
+        if (pendingScrollY !== null || pendingScrollX !== null) {
+            window.scrollTo({ top: pendingScrollY || 0, left: pendingScrollX || 0, behavior: 'instant' });
+        }
+    }
+
     function restoreFocus() {
-        if (!pendingFocusKey) return;
-        const target = document.querySelector(`[data-kyc-focus="${CSS.escape(pendingFocusKey)}"]`);
+        if (focusLockDepth > 0) focusLockDepth -= 1;
+        if (focusLockDepth > 0) return;
+        const focusKey = pendingFocusKey;
         pendingFocusKey = null;
-        if (target) {
-            target.focus();
-            if (pendingSelStart !== null && pendingSelEnd !== null && typeof target.setSelectionRange === 'function') {
-                try { target.setSelectionRange(pendingSelStart, pendingSelEnd); } catch (e) {}
+        if (focusKey) {
+            const target = document.querySelector(`[data-kyc-focus="${CSS.escape(focusKey)}"]`);
+            if (target) {
+                try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+                if (pendingSelStart !== null && pendingSelEnd !== null && typeof target.setSelectionRange === 'function') {
+                    try { target.setSelectionRange(pendingSelStart, pendingSelEnd); } catch (e) {}
+                }
             }
         }
+        applySavedScroll();
+        const sx = pendingScrollX, sy = pendingScrollY, anc = pendingAncestorScrolls.slice();
+        requestAnimationFrame(() => {
+            anc.forEach(s => { if (s.el && s.el.isConnected) { s.el.scrollTop = s.top; s.el.scrollLeft = s.left; } });
+            if (sy !== null || sx !== null) window.scrollTo(sx || 0, sy || 0);
+        });
     }
 
     function rerenderWithFocus(w) {
@@ -798,6 +838,65 @@
         captureFocus();
         w.render();
         restoreFocus();
+    }
+
+    function refreshShareCapitalLiveDom(w) {
+        const root = document.querySelector('.sc-kyc-root');
+        if (!root || !w || !w.data) return false;
+        const cap = getShareCapitalState(w);
+        const shs = w.data.shareholders || [];
+        const ordTotalPct = round2(shs.reduce((s, sh) => s + (Number(sh.sharePercentage != null ? sh.sharePercentage : sh.sharePercent) || 0), 0));
+        const prefTotalPct = round2(shs.reduce((s, sh) => s + (Number(sh.preferenceSharePercentage) || 0), 0));
+
+        const setEl = (sel, text) => {
+            const el = root.querySelector(sel);
+            if (el) el.textContent = text;
+        };
+        setEl('[data-cap-live="ordIssuePrice"]', cap.currency + ' ' + (cap.ordIssuePrice > 0 ? cap.ordIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'));
+        setEl('[data-cap-live="prefIssuePrice"]', cap.currency + ' ' + (cap.prefIssuePrice > 0 ? cap.prefIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'));
+        setEl('[data-cap-live="totalShares"]', fmtIntOrDec(cap.totalShares) + ' shares');
+        setEl('[data-cap-live="totalAmount"]', cap.currency + ' ' + fmtMoney(cap.totalAmount));
+
+        const ordBadge = root.querySelector('[data-alloc-live="ordBadge"]');
+        if (ordBadge) {
+            ordBadge.textContent = (cap.prefOn ? 'Ordinary: ' : 'Allocated: ') + ordTotalPct + '% / 100%';
+            ordBadge.style.borderColor = ordTotalPct === 100 ? '#a7f3d0' : '#fde68a';
+            ordBadge.style.background = ordTotalPct === 100 ? '#ecfdf5' : '#fffbeb';
+            ordBadge.style.color = ordTotalPct === 100 ? '#047857' : '#b45309';
+        }
+        const prefBadge = root.querySelector('[data-alloc-live="prefBadge"]');
+        if (prefBadge) {
+            prefBadge.textContent = 'Preference: ' + prefTotalPct + '% / 100%';
+            prefBadge.style.borderColor = prefTotalPct === 100 ? '#a7f3d0' : '#fde68a';
+            prefBadge.style.background = prefTotalPct === 100 ? '#ecfdf5' : '#fffbeb';
+            prefBadge.style.color = prefTotalPct === 100 ? '#047857' : '#b45309';
+        }
+
+        shs.forEach((sh, i) => {
+            const a = calcShareholderAlloc(sh, cap);
+            setEl(`[data-alloc-live="sh-ord-shares-${i}"]`, fmtIntOrDec(a.shOrdShares) + ' shares');
+            setEl(`[data-alloc-live="sh-ord-amount-${i}"]`, cap.currency + ' ' + fmtMoney(a.shOrdAmount));
+            setEl(`[data-alloc-live="sh-pref-shares-${i}"]`, fmtIntOrDec(a.shPrefShares) + ' shares');
+            setEl(`[data-alloc-live="sh-pref-amount-${i}"]`, cap.currency + ' ' + fmtMoney(a.shPrefAmount));
+        });
+
+        const ordTotPctEl = root.querySelector('[data-alloc-live="ordTotalPct"]');
+        if (ordTotPctEl) {
+            ordTotPctEl.style.color = ordTotalPct === 100 ? '#047857' : '#b45309';
+            ordTotPctEl.innerHTML = ordTotalPct + '% / 100%' + (ordTotalPct < 100 ? `<div style="font-size:10px;font-weight:500;">${round2(100 - ordTotalPct)}% remaining</div>` : '');
+        }
+        setEl('[data-alloc-live="ordTotalShares"]', fmtIntOrDec((cap.ordShares * ordTotalPct) / 100) + ' shares');
+        setEl('[data-alloc-live="ordTotalAmount"]', cap.currency + ' ' + fmtMoney((cap.ordAmount * ordTotalPct) / 100));
+
+        const prefTotPctEl = root.querySelector('[data-alloc-live="prefTotalPct"]');
+        if (prefTotPctEl) {
+            prefTotPctEl.style.color = prefTotalPct === 100 ? '#047857' : '#b45309';
+            prefTotPctEl.innerHTML = prefTotalPct + '% / 100%' + (prefTotalPct < 100 ? `<div style="font-size:10px;font-weight:500;">${round2(100 - prefTotalPct)}% remaining</div>` : '');
+        }
+        setEl('[data-alloc-live="prefTotalShares"]', fmtIntOrDec((cap.prefShares * prefTotalPct) / 100) + ' shares');
+        setEl('[data-alloc-live="prefTotalAmount"]', cap.currency + ' ' + fmtMoney((cap.prefAmount * prefTotalPct) / 100));
+
+        return !!root.querySelector('[data-cap-live="totalShares"]');
     }
 
     // --- Scoped CSS Injection (Tailwind-independent reliability + Tooltip & Responsive styling) ---
@@ -1237,11 +1336,19 @@
             rerenderWithFocus(w);
         },
 
-        updateSharePct(pathStr, classField, rawVal, maxAllowed, isBlur = false) {
+        updateSharePct(pathStr, classField, rawVal, maxAllowedHint, isBlur = false, inputEl = null) {
             const w = window.wizard;
             if (!w) return;
             const target = resolveTarget(w, pathStr);
             if (!target || !target.get()) return;
+            const shs = w.data.shareholders || [];
+            const idxMatch = String(pathStr || '').match(/^sh:(\d+)$/);
+            const rowIdx = idxMatch ? Number(idxMatch[1]) : -1;
+            const otherSum = rowIdx >= 0
+                ? shs.reduce((s, x, k) => k === rowIdx ? s : s + (Number(classField === 'sharePercentage' ? (x.sharePercentage != null ? x.sharePercentage : x.sharePercent) : x.preferenceSharePercentage) || 0), 0)
+                : 0;
+            const maxAllowed = rowIdx >= 0 ? Math.max(0, round2(100 - otherSum)) : (Number(maxAllowedHint) || 100);
+
             let raw = String(rawVal ?? '').replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
             const pts = raw.split('.');
             if (pts.length > 2) raw = pts[0] + '.' + pts.slice(1).join('');
@@ -1255,6 +1362,13 @@
             if (classField === 'sharePercentage') rec.sharePercent = clamped;
             target.set(rec);
             w.save();
+            if (inputEl && !isBlur && inputEl.value !== (nextRaw !== undefined ? nextRaw : '')) {
+                inputEl.value = nextRaw;
+            }
+            if (isBlur && inputEl && nextRaw === undefined) {
+                inputEl.value = String(clamped);
+            }
+            if (refreshShareCapitalLiveDom(w)) return;
             if (isBlur && raw === String(clamped)) return;
             rerenderWithFocus(w);
         },
@@ -1769,15 +1883,9 @@
             d.capital.amount = capState.totalAmount;
             d.capital.isConfirmed = true;
             w.save();
-            if (isBlur) {
-                const numericFields = {
-                    totalShares: d.shareCapital.totalSharesRaw,
-                    totalAmount: d.shareCapital.totalAmountRaw,
-                    preferenceShares: d.shareCapital.preferenceSharesRaw,
-                    preferenceAmount: d.shareCapital.preferenceAmountRaw
-                };
-                if (field in numericFields && numericFields[field] !== undefined) return;
-            }
+            const isNumField = ['totalShares', 'totalAmount', 'preferenceShares', 'preferenceAmount'].includes(field);
+            if (isNumField && refreshShareCapitalLiveDom(w)) return;
+            if (isBlur && isNumField) return;
             rerenderWithFocus(w);
         },
 
@@ -2894,13 +3002,13 @@
                     <div style="padding-top:16px;border-top:1px solid #f1f5f9;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                             <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#334155;">Ordinary Shares</span>
-                            <span style="font-size:12px;color:#64748b;" class="sc-kyc-mono">Issue Price: <strong style="color:#0f172a;">${esc(cap.currency)} ${cap.ordIssuePrice > 0 ? cap.ordIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'}</strong> / share</span>
+                            <span style="font-size:12px;color:#64748b;" class="sc-kyc-mono">Issue Price: <strong data-cap-live="ordIssuePrice" style="color:#0f172a;">${esc(cap.currency)} ${cap.ordIssuePrice > 0 ? cap.ordIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'}</strong> / share</span>
                         </div>
                         <div class="sc-kyc-grid-2">
                             <div>
                                 <label class="sc-kyc-label">Number of Ordinary Shares</label>
                                 <div style="position:relative;">
-                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:ordShares" value="${esc(w.data.shareCapital?.totalSharesRaw !== undefined ? w.data.shareCapital.totalSharesRaw : String(cap.ordShares ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('totalShares', this.value)" onblur="kycV2.updateCapital('totalShares', this.value, true)">
+                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:ordShares" value="${esc(w.data.shareCapital?.totalSharesRaw !== undefined ? w.data.shareCapital.totalSharesRaw : String(cap.ordShares ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateCapital('totalShares', this.value)" onblur="kycV2.updateCapital('totalShares', this.value, true)">
                                     <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;color:#94a3b8;pointer-events:none;">shares</span>
                                 </div>
                             </div>
@@ -2908,7 +3016,7 @@
                                 <label class="sc-kyc-label">Ordinary Share Capital Amount</label>
                                 <div style="position:relative;">
                                     <span class="sc-kyc-mono" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:#64748b;pointer-events:none;">${esc(cap.currency)}</span>
-                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:ordAmount" value="${esc(w.data.shareCapital?.totalAmountRaw !== undefined ? w.data.shareCapital.totalAmountRaw : String(cap.ordAmount ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('totalAmount', this.value)" onblur="kycV2.updateCapital('totalAmount', this.value, true)">
+                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:ordAmount" value="${esc(w.data.shareCapital?.totalAmountRaw !== undefined ? w.data.shareCapital.totalAmountRaw : String(cap.ordAmount ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateCapital('totalAmount', this.value)" onblur="kycV2.updateCapital('totalAmount', this.value, true)">
                                 </div>
                             </div>
                         </div>
@@ -2919,13 +3027,13 @@
                     <div style="padding-top:16px;border-top:1px solid #f1f5f9;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                             <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#334155;">Preference Shares</span>
-                            <span style="font-size:12px;color:#64748b;" class="sc-kyc-mono">Issue Price: <strong style="color:#0f172a;">${esc(cap.currency)} ${cap.prefIssuePrice > 0 ? cap.prefIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'}</strong> / share</span>
+                            <span style="font-size:12px;color:#64748b;" class="sc-kyc-mono">Issue Price: <strong data-cap-live="prefIssuePrice" style="color:#0f172a;">${esc(cap.currency)} ${cap.prefIssuePrice > 0 ? cap.prefIssuePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '0.00'}</strong> / share</span>
                         </div>
                         <div class="sc-kyc-grid-2">
                             <div>
                                 <label class="sc-kyc-label">Number of Preference Shares</label>
                                 <div style="position:relative;">
-                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:prefShares" value="${esc(w.data.shareCapital?.preferenceSharesRaw !== undefined ? w.data.shareCapital.preferenceSharesRaw : String(cap.prefShares ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('preferenceShares', this.value)" onblur="kycV2.updateCapital('preferenceShares', this.value, true)">
+                                    <input type="text" inputmode="numeric" class="sc-kyc-input sc-kyc-mono" style="padding-right:64px;font-weight:700;" data-kyc-focus="cap:prefShares" value="${esc(w.data.shareCapital?.preferenceSharesRaw !== undefined ? w.data.shareCapital.preferenceSharesRaw : String(cap.prefShares ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateCapital('preferenceShares', this.value)" onblur="kycV2.updateCapital('preferenceShares', this.value, true)">
                                     <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;color:#94a3b8;pointer-events:none;">shares</span>
                                 </div>
                             </div>
@@ -2933,7 +3041,7 @@
                                 <label class="sc-kyc-label">Preference Share Capital Amount</label>
                                 <div style="position:relative;">
                                     <span class="sc-kyc-mono" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:#64748b;pointer-events:none;">${esc(cap.currency)}</span>
-                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:prefAmount" value="${esc(w.data.shareCapital?.preferenceAmountRaw !== undefined ? w.data.shareCapital.preferenceAmountRaw : String(cap.prefAmount ?? 0))}" placeholder="0" oninput="kycV2.updateCapital('preferenceAmount', this.value)" onblur="kycV2.updateCapital('preferenceAmount', this.value, true)">
+                                    <input type="text" inputmode="decimal" class="sc-kyc-input sc-kyc-mono" style="padding-left:52px;font-weight:700;" data-kyc-focus="cap:prefAmount" value="${esc(w.data.shareCapital?.preferenceAmountRaw !== undefined ? w.data.shareCapital.preferenceAmountRaw : String(cap.prefAmount ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateCapital('preferenceAmount', this.value)" onblur="kycV2.updateCapital('preferenceAmount', this.value, true)">
                                 </div>
                             </div>
                         </div>
@@ -2947,11 +3055,11 @@
                     </div>
                     <div>
                         <span style="font-size:11.5px;color:#64748b;display:block;">Total Issued Shares</span>
-                        <strong class="sc-kyc-mono" style="font-size:14px;color:#0f172a;margin-top:2px;display:block;">${fmtIntOrDec(cap.totalShares)} shares</strong>
+                        <strong data-cap-live="totalShares" class="sc-kyc-mono" style="font-size:14px;color:#0f172a;margin-top:2px;display:block;">${fmtIntOrDec(cap.totalShares)} shares</strong>
                     </div>
                     <div>
                         <span style="font-size:11.5px;color:#64748b;display:block;">Combined Share Capital</span>
-                        <strong class="sc-kyc-mono" style="font-size:14px;color:#0f172a;margin-top:2px;display:block;">${esc(cap.currency)} ${fmtMoney(cap.totalAmount)}</strong>
+                        <strong data-cap-live="totalAmount" class="sc-kyc-mono" style="font-size:14px;color:#0f172a;margin-top:2px;display:block;">${esc(cap.currency)} ${fmtMoney(cap.totalAmount)}</strong>
                     </div>
                 </div>
             </div>
@@ -2967,8 +3075,8 @@
                         </div>
                     </div>
                     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                        ${cap.ordOn ? `<span class="sc-kyc-mono" style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid ${ordTotalPct === 100 ? '#a7f3d0' : '#fde68a'};background:${ordTotalPct === 100 ? '#ecfdf5' : '#fffbeb'};color:${ordTotalPct === 100 ? '#047857' : '#b45309'};">${cap.prefOn ? 'Ordinary: ' : 'Allocated: '}${ordTotalPct}% / 100%</span>` : ''}
-                        ${cap.prefOn ? `<span class="sc-kyc-mono" style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid ${prefTotalPct === 100 ? '#a7f3d0' : '#fde68a'};background:${prefTotalPct === 100 ? '#ecfdf5' : '#fffbeb'};color:${prefTotalPct === 100 ? '#047857' : '#b45309'};">Preference: ${prefTotalPct}% / 100%</span>` : ''}
+                        ${cap.ordOn ? `<span data-alloc-live="ordBadge" class="sc-kyc-mono" style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid ${ordTotalPct === 100 ? '#a7f3d0' : '#fde68a'};background:${ordTotalPct === 100 ? '#ecfdf5' : '#fffbeb'};color:${ordTotalPct === 100 ? '#047857' : '#b45309'};">${cap.prefOn ? 'Ordinary: ' : 'Allocated: '}${ordTotalPct}% / 100%</span>` : ''}
+                        ${cap.prefOn ? `<span data-alloc-live="prefBadge" class="sc-kyc-mono" style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid ${prefTotalPct === 100 ? '#a7f3d0' : '#fde68a'};background:${prefTotalPct === 100 ? '#ecfdf5' : '#fffbeb'};color:${prefTotalPct === 100 ? '#047857' : '#b45309'};">Preference: ${prefTotalPct}% / 100%</span>` : ''}
                     </div>
                 </div>
 
@@ -3004,25 +3112,25 @@
                                         ${cap.ordOn ? `
                                             <td>
                                                 <div style="position:relative;width:115px;">
-                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocOrd" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.sharePercentageRaw !== undefined ? sh.sharePercentageRaw : String(a.ordPct ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd})" onblur="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd}, true)">
+                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocOrd" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.sharePercentageRaw !== undefined ? sh.sharePercentageRaw : String(a.ordPct ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd}, false, this)" onblur="kycV2.updateSharePct('sh:${i}', 'sharePercentage', this.value, ${maxOrd}, true, this)">
                                                     <span style="position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#94a3b8;">%</span>
                                                 </div>
                                             </td>
                                             <td style="text-align:right;" class="sc-kyc-mono">
-                                                <div style="font-weight:700;color:#0f172a;">${fmtIntOrDec(a.shOrdShares)} shares</div>
-                                                <div style="font-size:11px;color:#64748b;">${esc(cap.currency)} ${fmtMoney(a.shOrdAmount)}</div>
+                                                <div data-alloc-live="sh-ord-shares-${i}" style="font-weight:700;color:#0f172a;">${fmtIntOrDec(a.shOrdShares)} shares</div>
+                                                <div data-alloc-live="sh-ord-amount-${i}" style="font-size:11px;color:#64748b;">${esc(cap.currency)} ${fmtMoney(a.shOrdAmount)}</div>
                                             </td>
                                         ` : ''}
                                         ${cap.prefOn ? `
                                             <td>
                                                 <div style="position:relative;width:115px;">
-                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocPref" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.preferenceSharePercentageRaw !== undefined ? sh.preferenceSharePercentageRaw : String(a.prefPct ?? 0))}" placeholder="0" oninput="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref})" onblur="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref}, true)">
+                                                    <input type="text" inputmode="decimal" data-kyc-focus="sh:${i}:allocPref" class="sc-kyc-input sc-kyc-mono" style="padding-right:24px;font-weight:700;" value="${esc(sh.preferenceSharePercentageRaw !== undefined ? sh.preferenceSharePercentageRaw : String(a.prefPct ?? 0))}" placeholder="0" onfocus="if(this.value==='0')this.select()" oninput="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref}, false, this)" onblur="kycV2.updateSharePct('sh:${i}', 'preferenceSharePercentage', this.value, ${maxPref}, true, this)">
                                                     <span style="position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#94a3b8;">%</span>
                                                 </div>
                                             </td>
                                             <td style="text-align:right;" class="sc-kyc-mono">
-                                                <div style="font-weight:700;color:#0f172a;">${fmtIntOrDec(a.shPrefShares)} shares</div>
-                                                <div style="font-size:11px;color:#64748b;">${esc(cap.currency)} ${fmtMoney(a.shPrefAmount)}</div>
+                                                <div data-alloc-live="sh-pref-shares-${i}" style="font-weight:700;color:#0f172a;">${fmtIntOrDec(a.shPrefShares)} shares</div>
+                                                <div data-alloc-live="sh-pref-amount-${i}" style="font-size:11px;color:#64748b;">${esc(cap.currency)} ${fmtMoney(a.shPrefAmount)}</div>
                                             </td>
                                         ` : ''}
                                     </tr>
@@ -3033,23 +3141,23 @@
                             <tr style="background:#f8fafc;border-top:2px solid #e2e8f0;font-weight:700;color:#0f172a;">
                                 <td colspan="2" style="padding:12px 10px;">Total Allocated</td>
                                 ${cap.ordOn ? `
-                                    <td class="sc-kyc-mono" style="padding:12px 10px;color:${ordTotalPct === 100 ? '#047857' : '#b45309'};">
+                                    <td data-alloc-live="ordTotalPct" class="sc-kyc-mono" style="padding:12px 10px;color:${ordTotalPct === 100 ? '#047857' : '#b45309'};">
                                         ${ordTotalPct}% / 100%
                                         ${ordTotalPct < 100 ? `<div style="font-size:10px;font-weight:500;">${round2(100 - ordTotalPct)}% remaining</div>` : ''}
                                     </td>
                                     <td class="sc-kyc-mono" style="padding:12px 10px;text-align:right;">
-                                        <div>${fmtIntOrDec((cap.ordShares * ordTotalPct) / 100)} shares</div>
-                                        <div style="font-size:11px;font-weight:500;color:#64748b;">${esc(cap.currency)} ${fmtMoney((cap.ordAmount * ordTotalPct) / 100)}</div>
+                                        <div data-alloc-live="ordTotalShares">${fmtIntOrDec((cap.ordShares * ordTotalPct) / 100)} shares</div>
+                                        <div data-alloc-live="ordTotalAmount" style="font-size:11px;font-weight:500;color:#64748b;">${esc(cap.currency)} ${fmtMoney((cap.ordAmount * ordTotalPct) / 100)}</div>
                                     </td>
                                 ` : ''}
                                 ${cap.prefOn ? `
-                                    <td class="sc-kyc-mono" style="padding:12px 10px;color:${prefTotalPct === 100 ? '#047857' : '#b45309'};">
+                                    <td data-alloc-live="prefTotalPct" class="sc-kyc-mono" style="padding:12px 10px;color:${prefTotalPct === 100 ? '#047857' : '#b45309'};">
                                         ${prefTotalPct}% / 100%
                                         ${prefTotalPct < 100 ? `<div style="font-size:10px;font-weight:500;">${round2(100 - prefTotalPct)}% remaining</div>` : ''}
                                     </td>
                                     <td class="sc-kyc-mono" style="padding:12px 10px;text-align:right;">
-                                        <div>${fmtIntOrDec((cap.prefShares * prefTotalPct) / 100)} shares</div>
-                                        <div style="font-size:11px;font-weight:500;color:#64748b;">${esc(cap.currency)} ${fmtMoney((cap.prefAmount * prefTotalPct) / 100)}</div>
+                                        <div data-alloc-live="prefTotalShares">${fmtIntOrDec((cap.prefShares * prefTotalPct) / 100)} shares</div>
+                                        <div data-alloc-live="prefTotalAmount" style="font-size:11px;font-weight:500;color:#64748b;">${esc(cap.currency)} ${fmtMoney((cap.prefAmount * prefTotalPct) / 100)}</div>
                                     </td>
                                 ` : ''}
                             </tr>
@@ -4806,8 +4914,11 @@
                     </div>
                 ` : '');
 
+                const prevH = container.offsetHeight;
+                if (prevH > 0) container.style.minHeight = prevH + 'px';
                 container.innerHTML = window.renderStep2V2(adapter, {}, bannerHtml);
                 restoreFocus();
+                requestAnimationFrame(() => { container.style.minHeight = ''; });
             },
             save(immediate = false) {
                 portalState._v2Dirty = true;
@@ -4839,7 +4950,7 @@
                             body: JSON.stringify({ data: built.kycState, status: 'in_progress' })
                         }).catch(() => {}));
                     }
-                    const appId = portalState.requirementId || portalState.requirements?.applicationReferenceNo;
+                    const appId = portalState.requirementId || portalState.requirements?.id || portalState.requirements?.applicationReferenceNo || portalState.user?.id || portalState.onboardingId;
                     if (appId) {
                         reqs.push(fetch(`/api/requirements/public/${encodeURIComponent(appId)}/kyc-submit`, {
                             method: 'POST',
@@ -4922,7 +5033,7 @@
                         );
                     }
 
-                    const appId = portalState.requirementId || portalState.requirements?.applicationReferenceNo;
+                    const appId = portalState.requirementId || portalState.requirements?.id || portalState.requirements?.applicationReferenceNo || portalState.user?.id || portalState.onboardingId;
                     if (appId) {
                         requests.push(
                             fetch(`/api/requirements/public/${encodeURIComponent(appId)}/kyc-submit`, {
