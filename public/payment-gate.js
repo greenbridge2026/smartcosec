@@ -69,13 +69,41 @@
 
         const presets = await loadCatalogServices();
 
-        const decision = record.paymentDecision || 'NOT_SET';
-        const pStatus = record.paymentStatus || 'NOT_REQUIRED';
-        const acraStatus = record.acraFilingStatus || 'PENDING_REVIEW';
-        const currency = record.paymentCurrency || 'SGD';
-        let discountType = record.paymentDiscountType || 'none';
-        let discountValue = Number(record.paymentDiscountValue || 0);
-        let discountLabel = record.paymentDiscountLabel || '';
+        let decision = record.paymentDecision || 'NOT_SET';
+        let pStatus = record.paymentStatus || 'NOT_REQUIRED';
+        let acraStatus = record.acraFilingStatus || 'PENDING_REVIEW';
+        let currency = record.paymentCurrency || 'SGD';
+        let discountType = record.paymentDiscountType || record.discountType || 'none';
+        let discountValue = Number(record.paymentDiscountValue ?? record.discountValue ?? 0);
+        let discountLabel = record.paymentDiscountLabel || record.discountLabel || '';
+        const applySavedRecord = (updated) => {
+            if (!updated || typeof updated !== 'object') return;
+            const fields = [
+                'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
+                'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
+                'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
+                'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
+                'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt', 'paymentMethod', 'paymentReference'
+            ];
+            fields.forEach(k => {
+                if (updated[k] !== undefined) record[k] = updated[k];
+            });
+            decision = record.paymentDecision || decision;
+            pStatus = record.paymentStatus || pStatus;
+            acraStatus = record.acraFilingStatus || acraStatus;
+            currency = record.paymentCurrency || currency;
+            discountType = record.paymentDiscountType || discountType || 'none';
+            discountValue = Number(record.paymentDiscountValue ?? discountValue ?? 0);
+            discountLabel = record.paymentDiscountLabel ?? discountLabel ?? '';
+            if (Array.isArray(record.paymentItems) && record.paymentItems.length > 0) {
+                items = record.paymentItems.map(it => ({
+                    serviceName: it.serviceName || '',
+                    description: it.description || '',
+                    amount: Number(it.amount || 0)
+                }));
+            }
+            activeMode = decision === 'COLLECT_LATER' ? 'COLLECT_LATER' : 'COLLECT_NOW';
+        };
 
         let items = Array.isArray(record.paymentItems) && record.paymentItems.length > 0
             ? record.paymentItems.map(it => ({
@@ -330,6 +358,8 @@
                         });
                         if (res.ok) {
                             const updated = await res.json();
+                            applySavedRecord(updated);
+                            render();
                             if (typeof opts.onUpdated === 'function') opts.onUpdated(updated);
                         } else {
                             alert('Failed to confirm payment.');
@@ -435,6 +465,12 @@
                     const dueDate = containerEl.querySelector('#pg-due-date')?.value || '';
                     const notes = containerEl.querySelector('#pg-notes')?.value || '';
                     const curr = containerEl.querySelector('#pg-currency')?.value || 'SGD';
+                    const liveDiscTypeEl = containerEl.querySelector('#pg-discount-type');
+                    const liveDiscValEl = containerEl.querySelector('#pg-discount-value');
+                    const liveDiscLblEl = containerEl.querySelector('#pg-discount-label');
+                    if (liveDiscTypeEl) discountType = liveDiscTypeEl.value || 'none';
+                    if (liveDiscValEl) discountValue = Math.max(0, parseFloat(String(liveDiscValEl.value || '0').replace(/[^0-9.]/g, '')) || 0);
+                    if (liveDiscLblEl) discountLabel = liveDiscLblEl.value || '';
 
                     const bd = calcBreakdown();
                     saveNowBtn.disabled = true;
@@ -460,6 +496,8 @@
                         });
                         if (res.ok) {
                             const updated = await res.json();
+                            applySavedRecord(updated);
+                            render();
                             if (typeof opts.onUpdated === 'function') opts.onUpdated(updated);
                         } else {
                             const err = await res.json().catch(() => ({}));
@@ -493,6 +531,8 @@
                         });
                         if (res.ok) {
                             const updated = await res.json();
+                            applySavedRecord(updated);
+                            render();
                             if (typeof opts.onUpdated === 'function') opts.onUpdated(updated);
                         } else {
                             alert('Failed to save payment decision.');

@@ -1225,7 +1225,13 @@ app.get('/api/admin/applications/:id', (req, res) => {
     let appRecord = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
     if (appRecord) {
         const refReq = latestMatchedReq || (appRecord.clientId ? (db.requirements || []).filter(r => r.userId === appRecord.clientId).sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))[0] : null);
-        appRecord = { ...appRecord, data: overlayOnboardingKycOnData(db, refReq || { userId: appRecord.clientId, updatedAt: appRecord.updatedAt || 0 }, { ...(refReq?.data || {}), ...(appRecord.data || {}) }) };
+        const payExtra = {};
+        if (refReq && refReq.paymentDecision && refReq.paymentDecision !== 'NOT_SET') {
+            ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes','paymentDecidedBy','paymentDecidedAt','paymentPaidAt'].forEach(k => {
+                if (refReq[k] !== undefined) payExtra[k] = refReq[k];
+            });
+        }
+        appRecord = { ...appRecord, ...payExtra, data: overlayOnboardingKycOnData(db, refReq || { userId: appRecord.clientId, updatedAt: appRecord.updatedAt || 0 }, { ...(refReq?.data || {}), ...(appRecord.data || {}) }) };
     }
     if (!appRecord) {
         const reqDoc = latestMatchedReq;
@@ -1990,6 +1996,16 @@ app.post(['/api/admin/applications/:id/payment-decision', '/api/applications/:id
     ) || null;
     const result = applyMockPaymentDecision(db, reqDoc || appRec, ob, req.body || {});
     if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    if (reqDoc && appRec && reqDoc !== appRec) {
+        const payKeys = [
+            'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
+            'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
+            'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
+            'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
+            'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt'
+        ];
+        payKeys.forEach(k => { if (reqDoc[k] !== undefined) appRec[k] = reqDoc[k]; });
+    }
     saveDb(db);
     res.json(result.payload);
 });
@@ -2070,12 +2086,10 @@ app.get('/api/documents', (req, res) => {
     const qClientId = req.query.clientId ? String(req.query.clientId).trim() : '';
     const qCompany = req.query.companyName ? String(req.query.companyName).trim().toLowerCase() : '';
     let list = db.documents || [];
-    if (qClientId || qCompany) {
-        list = list.filter(d => {
-            const cIdMatch = qClientId && String(d.clientId || '') === qClientId;
-            const coMatch = qCompany && String(d.companyName || '').trim().toLowerCase() === qCompany;
-            return cIdMatch || coMatch;
-        });
+    if (qClientId) {
+        list = list.filter(d => String(d.clientId || '') === qClientId);
+    } else if (qCompany) {
+        list = list.filter(d => String(d.companyName || '').trim().toLowerCase() === qCompany);
     }
     const docsRaw = list.map(d => {
         const cid = String(d.clientId || '');
@@ -2090,9 +2104,11 @@ app.get('/api/documents', (req, res) => {
         };
     });
     const normDocKey = (d) => {
-        let fn = String(d.fileName || '').trim();
+        let fn = String(d.fileName || d.originalPath || '').trim();
+        const parenM = (fn || String(d.name || d.title || '')).match(/\(([^()]+\.[a-z0-9]{2,6})\)/i);
+        if (parenM) fn = parenM[1];
         if (!fn) {
-            const m = String(d.name || d.title || '').match(/\(([^()]+\.[a-z0-9]{2,5})\)\s*$/i);
+            const m = String(d.name || d.title || '').match(/\(([^()]+\.[a-z0-9]{2,6})\)/i);
             if (m) fn = m[1];
         }
         const keyName = (fn || String(d.name || d.title || '')).trim().toLowerCase();

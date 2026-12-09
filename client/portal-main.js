@@ -3880,440 +3880,440 @@ window.updateClientHeaderUI = function() {
     if (sidebarBottomName) sidebarBottomName.innerText = companyName;
 };
 
+// --- Real Client Data Helpers (no hardcoded sample records) ---
+function getRealPortalKycData() {
+    return (state && state.onboarding && state.onboarding.dynamicSteps && state.onboarding.dynamicSteps.kyc_v2 && state.onboarding.dynamicSteps.kyc_v2.data) || {};
+}
+
+function getRealPortalCompanyInfo(reqData) {
+    const r = reqData || {};
+    const kyc = getRealPortalKycData();
+    const companyName = r.companyName || (Array.isArray(r.names) && r.names[0]) || (state && state.user && state.user.companyName) || 'Pending';
+    const uen = r.uen || (state && state.user && state.user.uen) || 'Pending';
+    const companyType = r.companyType || (r.entityType === 'private_limited' ? 'Private Company Limited by Shares' : (r.entityType === 'public_limited' ? 'Public Company Limited by Shares' : 'Singapore Private Company'));
+    const incorporationDate = r.incorporationDate || 'Pending';
+    const companyAge = r.companyAge || 'Newly Registered / Pending';
+    const jurisdiction = r.jurisdiction || 'Singapore';
+    let registeredOfficeAddress = r.registeredOfficeAddress || '';
+    if (!registeredOfficeAddress) {
+        if (r.hasRegisteredAddress === false) {
+            registeredOfficeAddress = 'SmartCosec Registered Office Address Service';
+        } else if (r.addressStreet) {
+            registeredOfficeAddress = [r.addressStreet, r.addressUnit, r.addressPostalCode ? 'Singapore ' + r.addressPostalCode : ''].filter(Boolean).join(', ');
+        } else {
+            registeredOfficeAddress = 'Pending';
+        }
+    }
+    const primaryActivity = r.primaryActivity || (r.primaryActivityCode ? `SSIC ${r.primaryActivityCode}` : 'Not specified');
+    const secondaryActivity = r.secondaryActivity || (r.secondaryActivityCode ? `SSIC ${r.secondaryActivityCode}` : '—');
+    const fye = kyc.financialYearEnd || r.financialYearEnd || r.fye || 'Not set';
+    return { companyName, uen, companyType, incorporationDate, companyAge, jurisdiction, registeredOfficeAddress, primaryActivity, secondaryActivity, fye };
+}
+
+function getRealPortalDirectors(reqData) {
+    const r = reqData || {};
+    const kyc = getRealPortalKycData();
+    const raw = (Array.isArray(kyc.directorKycRecords) && kyc.directorKycRecords.length > 0)
+        ? kyc.directorKycRecords
+        : (Array.isArray(r.directorKycRecords) && r.directorKycRecords.length > 0)
+            ? r.directorKycRecords
+            : (Array.isArray(state?.onboarding?.step2DirectorDetails?.data?.list) && state.onboarding.step2DirectorDetails.data.list.length > 0)
+                ? state.onboarding.step2DirectorDetails.data.list
+                : (Array.isArray(r.directors) ? r.directors : []);
+    return raw.filter(d => d && (d.fullName || d.name || d.directorName || d.idNumber || d.email)).map(d => ({
+        name: d.fullName || d.name || d.directorName || 'Director',
+        type: d.type || (d.slotType === 'foreign_director' ? 'Foreign Director' : (d.slotType === 'local_director' ? 'Local Director' : (d.position || d.role || 'Director'))),
+        idNumber: d.idNumber || d.idNo || d.nric || d.passport || '—',
+        nationality: d.nationality || '—',
+        dob: d.dob || d.dateOfBirth || '—',
+        appointmentDate: d.appointmentDate || d.dateAppointed || d.entryDate || 'Pending',
+        cessationDate: d.cessationDate || d.dateCeased || null,
+        email: d.email || '—',
+        mobile: d.mobile || (d.phoneNumber ? `${d.phoneCountryCode || ''} ${d.phoneNumber}`.trim() : (d.phone || '—')),
+        address: d.address || d.residentialAddress || [d.addressStreet, d.addressUnit, d.addressPostalCode, d.addressCountry].filter(Boolean).join(', ') || '—',
+        status: (d.status || (d.cessationDate ? 'RESIGNED' : 'ACTIVE')).toUpperCase()
+    }));
+}
+
+function getRealPortalMembers(reqData) {
+    const r = reqData || {};
+    const kyc = getRealPortalKycData();
+    if (Array.isArray(r.members) && r.members.length > 0) return r.members;
+    const rawSh = (Array.isArray(kyc.shareholderKycRecords) && kyc.shareholderKycRecords.length > 0)
+        ? kyc.shareholderKycRecords
+        : (Array.isArray(r.shareholderKycRecords) && r.shareholderKycRecords.length > 0)
+            ? r.shareholderKycRecords
+            : (Array.isArray(r.shareholders) ? r.shareholders : []);
+    const cap = kyc.shareCapital || r.shareCapital || {};
+    const totalOrd = Number(cap.totalShares || 0);
+    const totalAmt = Number(cap.totalAmount || 0);
+    const cur = cap.currency || 'SGD';
+    return rawSh.filter(s => s && (s.fullName || s.name || s.shareholderName || s.idNumber || s.sharePercentage != null)).map((s, idx) => {
+        const pct = Number(s.sharePercentage != null ? s.sharePercentage : (s.sharePercent || 0));
+        const shares = totalOrd > 0 && pct > 0 ? Math.round((totalOrd * pct) / 100) : (s.numberOfShares || 0);
+        const amt = totalAmt > 0 && pct > 0 ? ((totalAmt * pct) / 100).toFixed(2) : (s.amountPaid || '0.00');
+        return {
+            name: s.fullName || s.name || s.shareholderName || `Shareholder #${idx + 1}`,
+            type: (s.slotType === 'corporate_shareholder' || String(s.type || '').toLowerCase() === 'corporate') ? 'Corporate' : 'Individual',
+            idNumber: s.idNumber || s.uen || s.nric || s.passport || '—',
+            nationality: s.nationality || '—',
+            dateEntered: s.dateEntered || 'Pending',
+            address: s.address || s.registeredAddress || [s.addressStreet, s.addressUnit, s.addressPostalCode, s.addressCountry].filter(Boolean).join(', ') || '—',
+            numberOfShares: String(shares),
+            shareClass: cap.shareClass || s.shareClass || 'Ordinary',
+            currency: cur,
+            amountPaid: String(amt),
+            percentage: `${pct}%`,
+            certNo: s.certNo || `CERT-${String(idx + 1).padStart(3, '0')}`,
+            status: (s.status || 'ACTIVE').toUpperCase()
+        };
+    });
+}
+
+function getRealPortalSecretaries(reqData) {
+    const r = reqData || {};
+    return Array.isArray(r.secretaries) ? r.secretaries : [];
+}
+
+function getRealPortalAuditors(reqData, companyName, uen) {
+    const r = reqData || {};
+    const rawAuditors = r.auditors || (r.excelData ? r.excelData.auditors : []) || [];
+    const cleanCompName = (companyName || '').toLowerCase().trim();
+    const cleanCompUen = (uen || '').toLowerCase().trim();
+    const out = [];
+    rawAuditors.forEach(a => {
+        const firmNameStr = String(a.firmName || a.name || '').trim();
+        const cleanFirmName = firmNameStr.toLowerCase();
+        const resDateStr = String(a.resignationDate || '').trim();
+        const isHeaderRow = resDateStr === 'Last updated' || (cleanCompName && cleanFirmName === cleanCompName) || (cleanCompUen && cleanFirmName === cleanCompUen) || cleanFirmName === 'name of the firm' || cleanFirmName === 'name of firm' || cleanFirmName === 'firm name';
+        if (!isHeaderRow && firmNameStr) {
+            out.push({
+                firmName: a.firmName || a.name || '',
+                uen: a.uen || a.registrationNo || a.idNumber || '—',
+                address: a.address || '—',
+                appointmentDate: a.appointmentDate || '—',
+                resignationDate: a.resignationDate || '—',
+                notes: a.notes || '—'
+            });
+        }
+    });
+    return out;
+}
+
+function getRealPortalActivities() {
+    const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
+    const customActs = reqData.activities || (reqData.excelData ? reqData.excelData.activities : []) || [];
+    if (Array.isArray(customActs) && customActs.length > 0) return customActs;
+
+    const list = [];
+    const clientName = (state.user && (state.user.name || state.user.email)) || 'Client';
+    const fmtDate = (ts) => {
+        const d = ts ? new Date(ts) : new Date();
+        return {
+            ts: d.getTime(),
+            date: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+            time: d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+        };
+    };
+
+    if (Array.isArray(state.documents)) {
+        state.documents.forEach(doc => {
+            const dt = fmtDate(doc.uploadedAt || doc.date);
+            list.push({
+                ts: dt.ts,
+                date: dt.date,
+                time: dt.time,
+                title: String(doc.status || '').toLowerCase().includes('reject') ? 'Document Rejected' : (String(doc.status || '').toLowerCase().includes('approv') ? 'Document Verified' : 'Document Uploaded'),
+                desc: `${doc.name || doc.title || 'Document'} (${doc.folder || doc.category || 'KYC'})`,
+                user: doc.uploadedBy || clientName,
+                avatar: String(doc.uploadedBy || clientName).slice(0, 2).toUpperCase(),
+                role: 'Portal Record'
+            });
+        });
+    }
+    if (Array.isArray(state.notifications)) {
+        state.notifications.forEach(n => {
+            const dt = fmtDate(n.timestamp || n.createdAt);
+            list.push({
+                ts: dt.ts,
+                date: dt.date,
+                time: dt.time,
+                title: n.title || 'Portal Update',
+                desc: n.message || '',
+                user: 'SmartCosec System',
+                avatar: 'SC',
+                role: 'Compliance'
+            });
+        });
+    }
+    if (Array.isArray(state.onboarding?.auditLogs)) {
+        state.onboarding.auditLogs.forEach(log => {
+            if (typeof log === 'string' && log.trim()) {
+                const dt = fmtDate(state.onboarding.updatedAt || state.onboarding.createdAt);
+                list.push({
+                    ts: dt.ts,
+                    date: dt.date,
+                    time: dt.time,
+                    title: 'Onboarding Update',
+                    desc: log.trim(),
+                    user: clientName,
+                    avatar: String(clientName).slice(0, 2).toUpperCase(),
+                    role: 'Client'
+                });
+            }
+        });
+    }
+    return list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+
+function getRealPortalComplianceItems() {
+    if (Array.isArray(state?.compliance?.items)) return state.compliance.items;
+    if (Array.isArray(state?.compliance)) return state.compliance;
+    return [];
+}
+
 function renderHome(container) {
     if (window.updateClientHeaderUI) window.updateClientHeaderUI();
 
     const reqData = (state && state.requirements && state.requirements.excelData) ? state.requirements.excelData : ((state && state.requirements) || {});
-    const companyName = reqData.companyName || (state && state.user && state.user.companyName) || '3B Trading & Consulting Pte. Ltd.';
-    const uen = reqData.uen || (state && state.user && state.user.uen) || '201602068C';
-    const companyType = reqData.companyType || 'Exempt Private Company limited by shares';
-    const incorporationDate = reqData.incorporationDate || '26 Jan 2016';
-    const registeredOfficeAddress = reqData.registeredOfficeAddress || '10 Anson Road #26-04 International Plaza, Singapore 079903';
-    const primaryActivity = reqData.primaryActivity || 'General Wholesale Trade (46900)';
-    const fye = reqData.fye || '2026-12-31';
+    const info = getRealPortalCompanyInfo(reqData);
+    const directors = getRealPortalDirectors(reqData);
+    const members = getRealPortalMembers(reqData);
+    const docs = Array.isArray(state.documents) ? state.documents : [];
+    const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+    const activeTasks = tasks.filter(t => String(t.status || '').toLowerCase() !== 'completed');
+    const compItems = getRealPortalComplianceItems();
+    const completedComp = compItems.filter(c => String(c.status || '').toLowerCase() === 'compliant' || String(c.status || '').toLowerCase() === 'completed');
+    const dueSoonComp = compItems.filter(c => String(c.status || '').toLowerCase().includes('due'));
+    const overdueComp = compItems.filter(c => String(c.status || '').toLowerCase().includes('overdue'));
+    const compPct = compItems.length > 0 ? Math.round((completedComp.length / compItems.length) * 100) : 100;
+    const activities = getRealPortalActivities().slice(0, 5);
 
     container.innerHTML = `
         <div class="space-y-8 w-full">
-            
             <!-- Company Welcome Banner -->
             <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-8 rounded-3xl text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row justify-between items-start md:items-center gap-6 border border-slate-800">
                 <div class="space-y-2 z-10">
                     <div class="flex items-center gap-2 text-xs font-bold text-blue-400 uppercase tracking-widest">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                        Client Entity Console • Singapore Jurisdiction
+                        Client Entity Console • ${info.jurisdiction} Jurisdiction
                     </div>
-                    <h2 class="text-3xl font-extrabold tracking-tight">${companyName}</h2>
+                    <h2 class="text-3xl font-extrabold tracking-tight">${info.companyName}</h2>
                     <p class="text-slate-300 text-xs font-medium flex items-center gap-3 flex-wrap">
-                        <span class="px-2.5 py-0.5 rounded-md bg-white/10 text-white font-mono font-bold">UEN: ${uen}</span>
-                        <span>${companyType}</span>
+                        <span class="px-2.5 py-0.5 rounded-md bg-white/10 text-white font-mono font-bold">UEN: ${info.uen}</span>
+                        <span>${info.companyType}</span>
                         <span>•</span>
-                        <span>Incorporated ${incorporationDate}</span>
+                        <span>Incorporation: ${info.incorporationDate}</span>
                     </p>
                 </div>
                 <div class="z-10 flex items-center gap-3 shrink-0">
                     <button onclick="switchTab('profile')" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl transition-all shadow-lg shadow-blue-600/30 flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M9 8h1"/><path d="M9 12h1"/><path d="M9 16h1"/><path d="M14 8h1"/><path d="M14 12h1"/><path d="M14 16h1"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg>
                         Company Profile
                     </button>
                     <button onclick="switchTab('compliance')" class="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all border border-white/20 flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
                         Compliance Calendar
                     </button>
                 </div>
                 <div class="absolute -right-10 -bottom-10 w-60 h-60 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
             </div>
 
-            <!-- Top Summary KPI Cards (4 Cards Grid) -->
+            <!-- Top Summary KPI Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <!-- KPI 1: Compliance Health -->
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3 hover:shadow-md transition-all">
                     <div class="flex justify-between items-center">
                         <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">COMPLIANCE HEALTH</span>
-                        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                        </div>
                     </div>
                     <div class="flex items-baseline justify-between">
-                        <span class="text-3xl font-black text-slate-900">92%</span>
-                        <span class="text-[10px] font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">GOOD STANDING</span>
+                        <span class="text-3xl font-black text-slate-900">${compItems.length > 0 ? compPct + '%' : '—'}</span>
+                        <span class="text-[10px] font-extrabold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">${compItems.length > 0 ? 'TRACKED' : 'ACTIVE'}</span>
                     </div>
-                    <p class="text-xs text-slate-400 font-medium">12 of 13 Statutory filings fully compliant with ACRA & IRAS</p>
+                    <p class="text-xs text-slate-400 font-medium">${compItems.length > 0 ? `${completedComp.length} of ${compItems.length} statutory items compliant` : 'No statutory filings scheduled yet'}</p>
                 </div>
 
-                <!-- KPI 2: Upcoming Deadlines -->
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3 hover:shadow-md transition-all">
                     <div class="flex justify-between items-center">
                         <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">UPCOMING DEADLINES</span>
-                        <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                        </div>
                     </div>
                     <div class="flex items-baseline justify-between">
-                        <span class="text-3xl font-black text-slate-900">2 Items</span>
-                        <span class="text-[10px] font-extrabold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100">DUE SOON</span>
+                        <span class="text-3xl font-black text-slate-900">${dueSoonComp.length} Items</span>
+                        <span class="text-[10px] font-extrabold ${dueSoonComp.length > 0 ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-slate-500 bg-slate-50 border-slate-200'} px-2 py-0.5 rounded-full border">${dueSoonComp.length > 0 ? 'DUE SOON' : 'NONE'}</span>
                     </div>
-                    <p class="text-xs text-slate-400 font-medium">Annual Return Filing & XBRL Statements due in 3 months</p>
+                    <p class="text-xs text-slate-400 font-medium">Statutory filing &amp; tax deadlines</p>
                 </div>
 
-                <!-- KPI 3: Overdue Items -->
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3 hover:shadow-md transition-all">
                     <div class="flex justify-between items-center">
                         <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">OVERDUE ITEMS</span>
-                        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                        </div>
                     </div>
                     <div class="flex items-baseline justify-between">
-                        <span class="text-3xl font-black text-slate-900">0 Items</span>
-                        <span class="text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">ALL CLEAR</span>
+                        <span class="text-3xl font-black text-slate-900">${overdueComp.length} Items</span>
+                        <span class="text-[10px] font-extrabold ${overdueComp.length > 0 ? 'text-rose-600 bg-rose-50 border-rose-100' : 'text-blue-600 bg-blue-50 border-blue-100'} px-2 py-0.5 rounded-full border">${overdueComp.length > 0 ? 'OVERDUE' : 'ALL CLEAR'}</span>
                     </div>
-                    <p class="text-xs text-slate-400 font-medium">Zero penalty warnings or overdue statutory items</p>
+                    <p class="text-xs text-slate-400 font-medium">${overdueComp.length > 0 ? 'Please review overdue items' : 'Zero overdue statutory items'}</p>
                 </div>
 
-                <!-- KPI 4: Pending Tasks -->
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-3 hover:shadow-md transition-all">
                     <div class="flex justify-between items-center">
                         <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">PENDING TASKS</span>
-                        <div class="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-                        </div>
                     </div>
                     <div class="flex items-baseline justify-between">
-                        <span class="text-3xl font-black text-slate-900">3 Active</span>
-                        <span class="text-[10px] font-extrabold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-100">ACTION REQUIRED</span>
+                        <span class="text-3xl font-black text-slate-900">${activeTasks.length} Active</span>
+                        <span class="text-[10px] font-extrabold ${activeTasks.length > 0 ? 'text-purple-600 bg-purple-50 border-purple-100' : 'text-emerald-600 bg-emerald-50 border-emerald-100'} px-2 py-0.5 rounded-full border">${activeTasks.length > 0 ? 'ACTION REQUIRED' : 'ALL CLEAR'}</span>
                     </div>
-                    <p class="text-xs text-slate-400 font-medium">Director KYC re-verification & address confirmation pending</p>
+                    <p class="text-xs text-slate-400 font-medium">${activeTasks.length > 0 ? 'Open requests or action items' : 'No pending action items'}</p>
                 </div>
             </div>
 
-            <!-- Row 2: Company Snapshot & Compliance Overview Grid -->
+            <!-- Row 2: Company Snapshot & Officers Summary -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Company Snapshot Card -->
                 <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6 flex flex-col justify-between">
                     <div class="space-y-4">
                         <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                            <div class="flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M9 8h1"/><path d="M9 12h1"/><path d="M9 16h1"/><path d="M14 8h1"/><path d="M14 12h1"/><path d="M14 16h1"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg>
-                                </div>
-                                <div>
-                                    <h3 class="font-extrabold text-slate-900 text-base">Company Snapshot</h3>
-                                    <p class="text-xs text-slate-400">Verified ACRA Particulars & Corporate Record</p>
-                                </div>
+                            <div>
+                                <h3 class="font-extrabold text-slate-900 text-base">Company Snapshot</h3>
+                                <p class="text-xs text-slate-400">Your Entity Particulars &amp; Corporate Record</p>
                             </div>
-                            <span class="px-2.5 py-1 bg-emerald-50 text-emerald-600 font-extrabold text-[10px] rounded-full uppercase border border-emerald-100">ACTIVE ENTITY</span>
+                            <span class="px-2.5 py-1 bg-emerald-50 text-emerald-600 font-extrabold text-[10px] rounded-full uppercase border border-emerald-100">ACTIVE</span>
                         </div>
-
                         <div class="grid grid-cols-2 gap-4 text-xs">
                             <div class="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
                                 <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Company Name</span>
-                                <span class="font-extrabold text-slate-900 block truncate">${companyName}</span>
+                                <span class="font-extrabold text-slate-900 block truncate">${info.companyName}</span>
                             </div>
                             <div class="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
                                 <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">UEN (Entity Number)</span>
-                                <span class="font-mono font-extrabold text-slate-900 block">${uen}</span>
+                                <span class="font-mono font-extrabold text-slate-900 block">${info.uen}</span>
                             </div>
                             <div class="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                                <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Incorporation Date</span>
-                                <span class="font-extrabold text-slate-900 block">${incorporationDate}</span>
+                                <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Financial Year End</span>
+                                <span class="font-extrabold text-slate-900 block">${info.fye}</span>
                             </div>
                             <div class="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                                <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Company Type</span>
-                                <span class="font-bold text-slate-900 block truncate">${companyType}</span>
+                                <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Directors / Shareholders</span>
+                                <span class="font-bold text-slate-900 block">${directors.length} Directors • ${members.length} Shareholders</span>
                             </div>
                             <div class="p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100 col-span-2">
                                 <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block mb-1">Registered Office Address</span>
-                                <span class="font-semibold text-slate-800 block">${registeredOfficeAddress}</span>
+                                <span class="font-semibold text-slate-800 block">${info.registeredOfficeAddress}</span>
                             </div>
                         </div>
                     </div>
-
                     <button onclick="switchTab('profile')" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md">
-                        View Full Company Profile & Particulars →
+                        View Full Company Profile &amp; Particulars →
                     </button>
                 </div>
 
-                <!-- Right: Compliance Overview Card -->
                 <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Compliance Overview</h3>
-                                <p class="text-xs text-slate-400">Statutory Filing Timelines & Tracker</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Compliance Overview</h3>
+                            <p class="text-xs text-slate-400">Statutory deadlines &amp; FYE timeline</p>
                         </div>
-                        <button onclick="switchTab('compliance')" class="text-xs font-bold text-blue-600 hover:underline">View Calendar</button>
+                        <button onclick="switchTab('compliance')" class="text-xs font-bold text-blue-600 hover:underline">Open Calendar</button>
                     </div>
-
-                    <!-- Progress Bar -->
-                    <div class="space-y-2">
-                        <div class="flex justify-between text-xs font-bold">
-                            <span class="text-slate-700">Filing Compliance Progress</span>
-                            <span class="text-emerald-600 font-extrabold">92% Complete</span>
-                        </div>
-                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div class="h-full bg-emerald-500 rounded-full" style="width: 92%;"></div>
-                        </div>
-                    </div>
-
-                    <!-- Deadlines List -->
                     <div class="space-y-3 text-xs">
                         <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                                <div>
-                                    <span class="font-extrabold text-slate-900 block">Financial Year End (FYE)</span>
-                                    <span class="text-[10px] text-slate-400">Set financial year end date</span>
-                                </div>
+                            <div>
+                                <span class="font-extrabold text-slate-900 block">Financial Year End (FYE)</span>
+                                <span class="text-[10px] text-slate-400">Configured fiscal year end</span>
                             </div>
-                            <div class="text-right">
-                                <span class="font-mono font-bold text-slate-700 block">${fye}</span>
-                                <span class="text-[9px] font-extrabold text-emerald-600 uppercase">COMPLIANT</span>
-                            </div>
+                            <span class="font-mono font-bold text-slate-700">${info.fye}</span>
                         </div>
-
-                        <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></div>
+                        ${compItems.length > 0 ? compItems.slice(0, 3).map(item => `
+                            <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
                                 <div>
-                                    <span class="font-extrabold text-slate-900 block">Annual Return Filing (ACRA)</span>
-                                    <span class="text-[10px] text-slate-400">File Annual Return with ACRA</span>
+                                    <span class="font-extrabold text-slate-900 block">${item.name || item.title || 'Compliance Item'}</span>
+                                    <span class="text-[10px] text-slate-400">${item.desc || item.category || ''}</span>
                                 </div>
+                                <span class="font-mono font-bold text-slate-700">${item.due || item.dueDate || '—'}</span>
                             </div>
-                            <div class="text-right">
-                                <span class="font-mono font-bold text-slate-700 block">2026-07-11</span>
-                                <span class="text-[9px] font-extrabold text-amber-600 uppercase">DUE SOON (3 MOS)</span>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                                <div>
-                                    <span class="font-extrabold text-slate-900 block">Corporate Tax Form C-S (IRAS)</span>
-                                    <span class="text-[10px] text-slate-400">Annual tax computation filing</span>
-                                </div>
-                            </div>
-                            <div class="text-right">
-                                <span class="font-mono font-bold text-slate-700 block">2026-11-30</span>
-                                <span class="text-[9px] font-extrabold text-emerald-600 uppercase">UP TO DATE</span>
-                            </div>
-                        </div>
+                        `).join('') : '<div class="p-4 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-slate-100">No statutory compliance items scheduled yet.</div>'}
                     </div>
                 </div>
             </div>
 
-            <!-- Row 3: Tasks Assigned & Document Expiry Grid -->
+            <!-- Row 3: Tasks & Document Vault -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Tasks Assigned to You -->
-                <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+                <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><polyline points="9 11 12 14 22 4"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Tasks Assigned to You</h3>
-                                <p class="text-xs text-slate-400">Action items requiring director signature or consent</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Tasks Assigned to You</h3>
+                            <p class="text-xs text-slate-400">Requests and open action items</p>
                         </div>
-                        <button onclick="switchTab('tasks')" class="text-xs font-bold text-blue-600 hover:underline">View All Tasks</button>
+                        <button onclick="switchTab('tasks')" class="text-xs font-bold text-blue-600 hover:underline">View All</button>
                     </div>
-
                     <div class="space-y-3 text-xs">
-                        <div class="p-4 bg-slate-50/70 rounded-2xl border border-slate-100 flex items-center justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-red-50 text-red-600 border border-red-100">URGENT</span>
-                                    <span class="font-extrabold text-slate-900">Sign AGM Written Resolutions FY2025</span>
+                        ${activeTasks.length > 0 ? activeTasks.slice(0, 4).map(t => `
+                            <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
+                                <div>
+                                    <span class="font-extrabold text-slate-900 block">${t.title || t.subject || 'Task'}</span>
+                                    <span class="text-[10px] text-slate-400">${t.status || 'Open'}</span>
                                 </div>
-                                <p class="text-slate-400 text-[11px]">Director approval for annual general meeting minutes</p>
+                                <button onclick="switchTab('tasks')" class="px-3 py-1.5 bg-blue-600 text-white font-bold rounded-xl text-[11px]">View</button>
                             </div>
-                            <button onclick="switchTab('tasks')" class="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl text-[11px] hover:bg-blue-700 transition-all shrink-0">Sign Now</button>
-                        </div>
-
-                        <div class="p-4 bg-slate-50/70 rounded-2xl border border-slate-100 flex items-center justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 text-amber-600 border border-amber-100">HIGH</span>
-                                    <span class="font-extrabold text-slate-900">Annual KYC Director Re-Screening</span>
-                                </div>
-                                <p class="text-slate-400 text-[11px]">Confirm identity verification particulars for Vikram Kumar</p>
-                            </div>
-                            <button onclick="switchTab('tasks')" class="px-4 py-2 bg-slate-900 text-white font-bold rounded-xl text-[11px] hover:bg-slate-800 transition-all shrink-0">Review</button>
-                        </div>
-
-                        <div class="p-4 bg-slate-50/70 rounded-2xl border border-slate-100 flex items-center justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">MEDIUM</span>
-                                    <span class="font-extrabold text-slate-900">Confirm Registered Address Confirmation</span>
-                                </div>
-                                <p class="text-slate-400 text-[11px]">Verify office lease document for 10 Anson Road</p>
-                            </div>
-                            <button onclick="switchTab('tasks')" class="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl text-[11px] hover:bg-slate-200 transition-all shrink-0">Confirm</button>
-                        </div>
+                        `).join('') : '<div class="p-4 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-slate-100">No pending tasks assigned yet.</div>'}
                     </div>
                 </div>
 
-                <!-- Right: Document Expiry Tracker -->
-                <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+                <div class="lg:col-span-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Document Expiry Tracker</h3>
-                                <p class="text-xs text-slate-400">Passport, NRIC/FIN, BizFile & EP status</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Uploaded Documents</h3>
+                            <p class="text-xs text-slate-400">Your submitted KYC &amp; corporate files (${docs.length})</p>
                         </div>
                         <button onclick="switchTab('documents')" class="text-xs font-bold text-blue-600 hover:underline">Document Vault</button>
                     </div>
-
                     <div class="space-y-3 text-xs">
-                        <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-[10px]">PDF</div>
-                                <div>
-                                    <span class="font-extrabold text-slate-900 block">Director Passport (VIKRAM KUMAR)</span>
-                                    <span class="text-[10px] text-slate-400">Expires 27 Aug 2027</span>
+                        ${docs.length > 0 ? docs.slice(0, 4).map(doc => `
+                            <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
+                                <div class="min-w-0 pr-3">
+                                    <span class="font-extrabold text-slate-900 block truncate">${doc.name || doc.title || 'Document'}</span>
+                                    <span class="text-[10px] text-slate-400">${doc.folder || doc.category || 'KYC'} • ${doc.uploadedOn || 'Uploaded'}</span>
                                 </div>
+                                <span class="px-2.5 py-1 rounded-full text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100 shrink-0">${String(doc.status || 'UPLOADED').toUpperCase()}</span>
                             </div>
-                            <span class="px-2.5 py-1 rounded-full text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">VALID</span>
-                        </div>
-
-                        <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-[10px]">BIZ</div>
-                                <div>
-                                    <span class="font-extrabold text-slate-900 block">ACRA BizFile Summary Report</span>
-                                    <span class="text-[10px] text-slate-400">Updated 26 Jan 2026</span>
-                                </div>
-                            </div>
-                            <span class="px-2.5 py-1 rounded-full text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">UP TO DATE</span>
-                        </div>
-
-                        <div class="flex items-center justify-between p-3.5 bg-slate-50/70 rounded-2xl border border-slate-100">
-                            <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-[10px]">M&A</div>
-                                <div>
-                                    <span class="font-extrabold text-slate-900 block">Company Constitution & M&A</span>
-                                    <span class="text-[10px] text-slate-400">Official Lodgement Copy</span>
-                                </div>
-                            </div>
-                            <span class="px-2.5 py-1 rounded-full text-[9px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">VERIFIED</span>
-                        </div>
+                        `).join('') : '<div class="p-4 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-slate-100">No documents uploaded yet.</div>'}
                     </div>
                 </div>
             </div>
 
-            <!-- Row 4: Recent Activity Timeline & Reports Quick Launcher -->
+            <!-- Row 4: Recent Activity & Quick Launchers -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Left: Recent Activity Timeline -->
-                <div class="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+                <div class="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Recent Activity Stream</h3>
-                                <p class="text-xs text-slate-400">Document uploads, compliance & admin actions</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Recent Activity Stream</h3>
+                            <p class="text-xs text-slate-400">Your portal updates &amp; submissions</p>
                         </div>
-                        <span class="text-[10px] font-extrabold text-slate-400 uppercase">REALTIME UPDATES</span>
                     </div>
-
-                    <div class="space-y-4 text-xs relative pl-6 border-l-2 border-slate-100">
-                        <div class="relative space-y-1">
-                            <div class="absolute -left-[31px] top-0 w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white ring-4 ring-blue-50"></div>
-                            <span class="font-extrabold text-slate-900 block">Document Uploaded: ACRA-ack-change in ROA.pdf</span>
-                            <p class="text-slate-400 text-[11px]">System Upload • 2 hours ago</p>
-                        </div>
-                        <div class="relative space-y-1">
-                            <div class="absolute -left-[31px] top-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white ring-4 ring-emerald-50"></div>
-                            <span class="font-extrabold text-slate-900 block">Annual Return FY2025 Filing Confirmed</span>
-                            <p class="text-slate-400 text-[11px]">Corporate Secretarial Module • Yesterday at 14:30</p>
-                        </div>
-                        <div class="relative space-y-1">
-                            <div class="absolute -left-[31px] top-0 w-3.5 h-3.5 rounded-full bg-purple-500 border-2 border-white ring-4 ring-purple-50"></div>
-                            <span class="font-extrabold text-slate-900 block">Director KYC & PEP Clearance Approved</span>
-                            <p class="text-slate-400 text-[11px]">Identity Screening Module • 3 days ago</p>
-                        </div>
+                    <div class="space-y-4 text-xs">
+                        ${activities.length > 0 ? activities.map(a => `
+                            <div class="p-3 bg-slate-50/70 rounded-2xl border border-slate-100">
+                                <span class="font-extrabold text-slate-900 block">${a.title}</span>
+                                <p class="text-slate-500 text-[11px] mt-0.5">${a.desc || ''}</p>
+                                <p class="text-slate-400 text-[10px] mt-1">${a.user || 'Client'} • ${a.date || ''} ${a.time || ''}</p>
+                            </div>
+                        `).join('') : '<div class="p-4 text-center text-slate-400 text-xs bg-slate-50/60 rounded-2xl border border-slate-100">No activity recorded yet.</div>'}
                     </div>
                 </div>
 
-                <!-- Right: Reports & Insights Quick Launcher -->
-                <div class="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
+                <div class="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
                     <div class="border-b border-slate-100 pb-4">
                         <h3 class="font-extrabold text-slate-900 text-base">Quick Module Launchers</h3>
-                        <p class="text-xs text-slate-400">Access corporate records, compliance & registers</p>
+                        <p class="text-xs text-slate-400">Access corporate records, compliance &amp; registers</p>
                     </div>
-
                     <div class="grid grid-cols-2 gap-3 text-xs">
-                        <button onclick="switchTab('compliance')" class="p-4 bg-slate-50/70 hover:bg-blue-50/60 border border-slate-100 hover:border-blue-200 rounded-2xl text-left space-y-2 transition-all group">
-                            <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-                            </div>
-                            <span class="font-extrabold text-slate-900 block group-hover:text-blue-600 transition-colors">Compliance Calendar</span>
-                        </button>
-
-                        <button onclick="switchTab('documents')" class="p-4 bg-slate-50/70 hover:bg-emerald-50/60 border border-slate-100 hover:border-emerald-200 rounded-2xl text-left space-y-2 transition-all group">
-                            <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                            </div>
-                            <span class="font-extrabold text-slate-900 block group-hover:text-emerald-600 transition-colors">Document Vault</span>
-                        </button>
-
-                        <button onclick="switchTab('directors')" class="p-4 bg-slate-50/70 hover:bg-purple-50/60 border border-slate-100 hover:border-purple-200 rounded-2xl text-left space-y-2 transition-all group">
-                            <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-                            </div>
-                            <span class="font-extrabold text-slate-900 block group-hover:text-purple-600 transition-colors">Director Register</span>
-                        </button>
-
-                        <button onclick="switchTab('profile')" class="p-4 bg-slate-50/70 hover:bg-amber-50/60 border border-slate-100 hover:border-amber-200 rounded-2xl text-left space-y-2 transition-all group">
-                            <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M9 8h1"/><path d="M9 12h1"/><path d="M9 16h1"/><path d="M14 8h1"/><path d="M14 12h1"/><path d="M14 16h1"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg>
-                            </div>
-                            <span class="font-extrabold text-slate-900 block group-hover:text-amber-600 transition-colors">Company Profile</span>
-                        </button>
+                        <button onclick="switchTab('compliance')" class="p-4 bg-slate-50/70 hover:bg-blue-50/60 border border-slate-100 rounded-2xl text-left font-extrabold text-slate-900">Compliance Calendar</button>
+                        <button onclick="switchTab('documents')" class="p-4 bg-slate-50/70 hover:bg-emerald-50/60 border border-slate-100 rounded-2xl text-left font-extrabold text-slate-900">Document Vault</button>
+                        <button onclick="switchTab('directors')" class="p-4 bg-slate-50/70 hover:bg-purple-50/60 border border-slate-100 rounded-2xl text-left font-extrabold text-slate-900">Directors &amp; Shareholders</button>
+                        <button onclick="switchTab('profile')" class="p-4 bg-slate-50/70 hover:bg-amber-50/60 border border-slate-100 rounded-2xl text-left font-extrabold text-slate-900">Company Profile</button>
                     </div>
                 </div>
             </div>
-
-            <!-- Row 5: AI Assistant Quick Prompts Widget Card -->
-            <div class="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 rounded-3xl text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-                <div class="space-y-2">
-                    <div class="flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="animate-pulse text-blue-200"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-                        <h3 class="font-extrabold text-lg">Globalisor Operational AI Assistant</h3>
-                    </div>
-                    <p class="text-xs text-blue-100 max-w-xl">Ask any question about your company's ACRA filing timelines, missing director documents, tax rules, or corporate compliance status.</p>
-                </div>
-                <div class="flex flex-wrap gap-2 text-xs font-bold text-slate-900">
-                    <button onclick="triggerQuickAIPrompt('Check Company Health Status')" class="px-3.5 py-2 bg-white hover:bg-blue-50 rounded-xl transition-all shadow-sm">
-                        🩺 Check Company Health
-                    </button>
-                    <button onclick="triggerQuickAIPrompt('What documents are missing?')" class="px-3.5 py-2 bg-white hover:bg-blue-50 rounded-xl transition-all shadow-sm">
-                        📄 Missing Documents
-                    </button>
-                    <button onclick="triggerQuickAIPrompt('List upcoming statutory deadlines')" class="px-3.5 py-2 bg-white hover:bg-blue-50 rounded-xl transition-all shadow-sm">
-                        📅 Upcoming Deadlines
-                    </button>
-                </div>
-            </div>
-
         </div>
     `;
-
     if (window.lucide) window.lucide.createIcons();
 }
-
 window.renderHome = renderHome;
 window.triggerQuickAIPrompt = function(promptText) {
     if (window.toggleAIAssistant) window.toggleAIAssistant();
@@ -4851,49 +4851,13 @@ window.switchShareholderSubTab = function(tabName) {
 window.cdSelectDirector = function(idx) {
     cdSelectedDirectorIdx = idx;
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const directors = (reqData.directors && reqData.directors.length > 0) ? reqData.directors : [
-        {
-            name: 'TANGATURU SUBRAMANIAN ANNAPOORANA',
-            type: 'Nominee Director',
-            idNumber: 'S2662120H',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1962-05-13',
-            appointmentDate: '2020-03-30',
-            cessationDate: '9 Aug 2020',
-            email: 'tangaturu.subramanian.annapoorana@globalisor-client.com',
-            mobile: '+65 9123 4567',
-            address: '30 Jalan Bahagia, #02-380, Whampoa Vista, Singapore 320030',
-            status: 'VERIFIED'
-        },
-        {
-            name: 'GARG NAVNEESH KUMAR',
-            type: 'Director',
-            idNumber: 'S7823419A',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1978-08-12',
-            appointmentDate: '2018-02-15',
-            email: 'navneesh.garg@adactin.com',
-            mobile: '6591234567',
-            address: '12 MARINA BOULEVARD SINGAPORE 018982',
-            status: 'VERIFIED'
-        },
-        {
-            name: 'NIKHIL AHUJA',
-            type: 'Director',
-            idNumber: 'S8912345C',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1985-11-20',
-            appointmentDate: '2019-01-10',
-            cessationDate: 'Disqualified -04 Nov 2024',
-            email: 'nikhil.ahuja@email.com',
-            mobile: '6598765432',
-            address: '50 RAFFLES PLACE SINGAPORE 048623',
-            status: 'RESIGNED'
-        }
-    ];
-
-    const d = directors[idx] || directors[0];
+    const directors = getRealPortalDirectors(reqData);
     const panel = document.getElementById('cd-director-details-panel');
+    if (directors.length === 0) {
+        if (panel) panel.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No directors recorded yet.</div>';
+        return;
+    }
+    const d = directors[idx] || directors[0];
     if (!panel) return;
 
     const dName = d.name || d.fullName || d.directorName || 'Director';
@@ -4964,12 +4928,14 @@ window.cdSelectDirector = function(idx) {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
-                            <tr>
-                                <td class="p-3 font-extrabold text-slate-900">ADACTIN GROUP PTE. LTD.</td>
-                                <td class="p-3 text-slate-600">Nominee Director</td>
-                                <td class="p-3 font-mono">2025-01-07</td>
-                                <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">Active</span></td>
-                            </tr>
+                            ${Array.isArray(d.otherDirectorships) && d.otherDirectorships.length > 0 ? d.otherDirectorships.map(od => `
+                                <tr>
+                                    <td class="p-3 font-extrabold text-slate-900">${od.company || '—'}</td>
+                                    <td class="p-3 text-slate-600">${od.role || 'Director'}</td>
+                                    <td class="p-3 font-mono">${od.appointmentDate || '—'}</td>
+                                    <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">${od.status || 'Active'}</span></td>
+                                </tr>
+                            `).join('') : '<tr><td colspan="4" class="p-4 text-center text-slate-400">No external directorships recorded.</td></tr>'}
                         </tbody>
                     </table>
                 </div>
@@ -4989,18 +4955,14 @@ window.cdSelectDirector = function(idx) {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
-                            <tr>
-                                <td class="p-3 font-extrabold text-slate-900">TANGATURU SUBRAMANIAN ANNAPOORANA CONSULTING PTE. LTD.</td>
-                                <td class="p-3 font-mono">282108745W</td>
-                                <td class="p-3 text-slate-600">Sole Director</td>
-                                <td class="p-3 text-right font-mono font-extrabold text-blue-600">100.00%</td>
-                            </tr>
-                            <tr>
-                                <td class="p-3 font-extrabold text-slate-900">GLOBAL BRIDGE VENTURES CO.</td>
-                                <td class="p-3 text-slate-400">-</td>
-                                <td class="p-3 text-slate-600">Managing Partner</td>
-                                <td class="p-3 text-right font-mono font-extrabold text-blue-600">25.00%</td>
-                            </tr>
+                            ${Array.isArray(d.relatedEntities) && d.relatedEntities.length > 0 ? d.relatedEntities.map(re => `
+                                <tr>
+                                    <td class="p-3 font-extrabold text-slate-900">${re.entityName || '—'}</td>
+                                    <td class="p-3 font-mono">${re.uen || '—'}</td>
+                                    <td class="p-3 text-slate-600">${re.relationship || '—'}</td>
+                                    <td class="p-3 text-right font-mono font-extrabold text-blue-600">${re.shareholding || '—'}</td>
+                                </tr>
+                            `).join('') : '<tr><td colspan="4" class="p-4 text-center text-slate-400">No related entities recorded.</td></tr>'}
                         </tbody>
                     </table>
                 </div>
@@ -5013,41 +4975,13 @@ window.cdSelectDirector = function(idx) {
 window.cdSelectSecretary = function(idx) {
     cdSelectedSecretaryIdx = idx;
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const companyName = reqData.companyName || (state.user && state.user.companyName) || '3B Trading & Consulting Pte. Ltd.';
-    const secretaries = (reqData.secretaries && reqData.secretaries.length > 0) ? reqData.secretaries : [
-        {
-            name: 'Piyush Kumar Chaplot',
-            type: 'Secretary',
-            idNumber: 'S7980739G',
-            nationality: 'Singaporean',
-            appointmentDate: '2020-03-30',
-            resignationDate: '—',
-            email: 'piyush.kumar.chaplot@corporatesg.com',
-            mobile: '+65 9123 4567',
-            address: '#13-12, 3 Rhu Cross, Singapore 437433',
-            acraNo: '',
-            qualification: 'ACIS (Chartered Secretary)',
-            experience: '10+ Years',
-            registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-            status: 'Active'
-        },
-        {
-            name: 'Kalyanasundaram Maran',
-            type: 'Primary',
-            idNumber: 'S8912345B',
-            nationality: 'SINGAPORE CITIZEN',
-            appointmentDate: '2016-01-25',
-            resignationDate: '2020-03-30',
-            email: 'kalyanasundaram.maran@corporatesg.com',
-            mobile: '+65 9876 5432',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            acraNo: '',
-            qualification: 'Chartered Secretary',
-            experience: '8 Years',
-            registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'Resigned'
-        }
-    ];
+    const companyName = getRealPortalCompanyInfo(reqData).companyName;
+    const secretaries = getRealPortalSecretaries(reqData);
+    if (!secretaries.length) {
+        const panel = document.getElementById('cd-secretary-details-panel');
+        if (panel) panel.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No company secretary assigned yet.</div>';
+        return;
+    }
     const s = secretaries[idx] || secretaries[0];
     const panel = document.getElementById('cd-secretary-details-panel');
     if (!panel) return;
@@ -5066,18 +5000,18 @@ window.cdSelectSecretary = function(idx) {
     }
 
     const sName = s.name || s.fullName || s.secretaryName || 'Secretary';
-    const isPiyush = sName.toLowerCase().includes('piyush');
+    const isPiyush = false;
     const sType = s.type || s.position || s.role || 'Company Secretary';
-    const sId = s.idNumber || s.idNo || s.nric || s.passport || s.id || (isPiyush ? 'S7980739G' : 'S8912345B');
-    const sNat = s.nationality || (isPiyush ? 'Singaporean' : 'SINGAPORE CITIZEN');
+    const sId = s.idNumber || s.idNo || s.nric || s.passport || s.id || '—';
+    const sNat = s.nationality || '—';
     const sDob = s.dob || s.dateOfBirth || '—';
-    const sAppDate = s.appointmentDate || s.dateAppointed || (isPiyush ? '2020-03-30' : '2016-01-25');
+    const sAppDate = s.appointmentDate || s.dateAppointed || '—';
     const sEmail = s.email || s.emailAddress || s.contactEmail || s.userEmail || `${(sName || '').toLowerCase().replace(/[^a-z0-9]/g, '.').replace(/\.+/g, '.')}@corporatesg.com`;
-    const sMobile = s.mobile || s.phone || s.phoneNumber || s.contactNumber || s.mobileNo || (isPiyush ? '+65 9123 4567' : '+65 9876 5432');
-    const sQual = s.qualification || (isPiyush ? 'ACIS (Chartered Secretary)' : 'Chartered Secretary');
-    const sExp = s.experience || (isPiyush ? '10+ Years' : '8 Years');
+    const sMobile = s.mobile || s.phone || s.phoneNumber || s.contactNumber || s.mobileNo || '—';
+    const sQual = s.qualification || 'Company Secretary';
+    const sExp = s.experience || '—';
     const sAcra = (s.acraNo && s.acraNo !== '—' && s.acraNo !== '-') ? s.acraNo : (s.acra && s.acra !== '—' && s.acra !== '-' ? s.acra : '');
-    const sAddress = s.address || s.residentialAddress || (isPiyush ? '#13-12, 3 Rhu Cross, Singapore 437433' : '37A TOH CRESCENT SINGAPORE 507947');
+    const sAddress = s.address || s.residentialAddress || '—';
     const sRegAddress = s.registeredAddress || sAddress;
 
     const sResDate = s.resignationDate || s.dateResigned || '—';
@@ -5187,40 +5121,12 @@ window.cdFilterSecretariesList = function() {
     const statusFilter = statusSelect ? statusSelect.value : 'all';
 
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const secretaries = (reqData.secretaries && reqData.secretaries.length > 0) ? reqData.secretaries : [
-        {
-            name: 'Piyush Kumar Chaplot',
-            type: 'Secretary',
-            idNumber: 'S7980739G',
-            nationality: 'Singaporean',
-            appointmentDate: '2020-03-30',
-            resignationDate: '—',
-            email: 'piyush.kumar.chaplot@corporatesg.com',
-            mobile: '+65 9123 4567',
-            address: '#13-12, 3 Rhu Cross, Singapore 437433',
-            acraNo: '',
-            qualification: 'ACIS (Chartered Secretary)',
-            experience: '10+ Years',
-            registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-            status: 'Active'
-        },
-        {
-            name: 'Kalyanasundaram Maran',
-            type: 'Primary',
-            idNumber: 'S8912345B',
-            nationality: 'SINGAPORE CITIZEN',
-            appointmentDate: '2016-01-25',
-            resignationDate: '2020-03-30',
-            email: 'kalyanasundaram.maran@corporatesg.com',
-            mobile: '+65 9876 5432',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            acraNo: '',
-            qualification: 'Chartered Secretary',
-            experience: '8 Years',
-            registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'Resigned'
-        }
-    ];
+    const secretaries = getRealPortalSecretaries(reqData);
+    if (!secretaries.length) {
+        const panel = document.getElementById('cd-secretary-details-panel');
+        if (panel) panel.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No company secretary assigned yet.</div>';
+        return;
+    }
     const container = document.getElementById('cd-secretaries-list-container');
     if (!container) return;
 
@@ -5358,42 +5264,7 @@ window.cdSubmitAddSecretary = function(event) {
     event.preventDefault();
     if (!state.requirements) state.requirements = {};
     if (!state.requirements.excelData) state.requirements.excelData = {};
-    if (!state.requirements.excelData.secretaries) {
-        state.requirements.excelData.secretaries = [
-            {
-                name: 'Piyush Kumar Chaplot',
-                type: 'Secretary',
-                idNumber: 'S7980739G',
-                nationality: 'Singaporean',
-                appointmentDate: '2020-03-30',
-                resignationDate: '—',
-                email: 'piyush.kumar.chaplot@corporatesg.com',
-                mobile: '+65 9123 4567',
-                address: '#13-12, 3 Rhu Cross, Singapore 437433',
-                acraNo: 'S7980739G',
-                qualification: 'ACIS (Chartered Secretary)',
-                experience: '10+ Years',
-                registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-                status: 'Active'
-            },
-            {
-                name: 'Kalyanasundaram Maran',
-                type: 'Primary',
-                idNumber: 'S8912345B',
-                nationality: 'SINGAPORE CITIZEN',
-                appointmentDate: '2016-01-25',
-                resignationDate: '2020-03-30',
-                email: 'kalyanasundaram.maran@corporatesg.com',
-                mobile: '+65 9876 5432',
-                address: '37A TOH CRESCENT SINGAPORE 507947',
-                acraNo: 'AC20160012',
-                qualification: 'Chartered Secretary',
-                experience: '8 Years',
-                registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-                status: 'Resigned'
-            }
-        ];
-    }
+    if (!Array.isArray(state.requirements.excelData.secretaries)) state.requirements.excelData.secretaries = [];
 
     const newSec = {
         name: document.getElementById('add-sec-name').value,
@@ -5421,60 +5292,32 @@ window.cdSubmitAddSecretary = function(event) {
 
 window.cdOpenEditSecretaryModal = function(index) {
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const secretaries = (reqData.secretaries && reqData.secretaries.length > 0) ? reqData.secretaries : [
-        {
-            name: 'Piyush Kumar Chaplot',
-            type: 'Secretary',
-            idNumber: 'S7980739G',
-            nationality: 'Singaporean',
-            appointmentDate: '2020-03-30',
-            resignationDate: '—',
-            email: 'piyush.kumar.chaplot@corporatesg.com',
-            mobile: '+65 9123 4567',
-            address: '#13-12, 3 Rhu Cross, Singapore 437433',
-            acraNo: '',
-            qualification: 'ACIS (Chartered Secretary)',
-            experience: '10+ Years',
-            registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-            status: 'Active'
-        },
-        {
-            name: 'Kalyanasundaram Maran',
-            type: 'Primary',
-            idNumber: 'S8912345B',
-            nationality: 'SINGAPORE CITIZEN',
-            appointmentDate: '2016-01-25',
-            resignationDate: '2020-03-30',
-            email: 'kalyanasundaram.maran@corporatesg.com',
-            mobile: '+65 9876 5432',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            acraNo: '',
-            qualification: 'Chartered Secretary',
-            experience: '8 Years',
-            registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'Resigned'
-        }
-    ];
+    const secretaries = getRealPortalSecretaries(reqData);
+    if (!secretaries.length) {
+        const panel = document.getElementById('cd-secretary-details-panel');
+        if (panel) panel.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No company secretary assigned yet.</div>';
+        return;
+    }
 
     const s = secretaries[index] || secretaries[0];
     if (!s) return;
 
     const sName = s.name || s.fullName || s.secretaryName || '';
-    const isPiyush = sName.toLowerCase().includes('piyush');
-    const sType = s.type || s.position || s.role || (isPiyush ? 'Secretary' : 'Primary');
+    const isPiyush = false;
+    const sType = s.type || s.position || s.role || 'Company Secretary';
     const sAcra = (s.acraNo && s.acraNo !== '—' && s.acraNo !== '-') ? s.acraNo : (s.acra && s.acra !== '—' && s.acra !== '-' ? s.acra : '');
-    const sNat = s.nationality || (isPiyush ? 'Singaporean' : 'SINGAPORE CITIZEN');
+    const sNat = s.nationality || '—';
     const sDob = s.dob || s.dateOfBirth || '—';
     const sEmail = s.email || s.emailAddress || s.contactEmail || s.userEmail || `${(sName || '').toLowerCase().replace(/[^a-z0-9]/g, '.').replace(/\.+/g, '.')}@corporatesg.com`;
-    const sMobile = s.mobile || s.phone || s.phoneNumber || s.contactNumber || s.mobileNo || (isPiyush ? '+65 9123 4567' : '+65 9876 5432');
-    const sQual = s.qualification || (isPiyush ? 'ACIS (Chartered Secretary)' : 'Chartered Secretary');
-    const sExp = s.experience || (isPiyush ? '10+ Years' : '8 Years');
-    const sAppDate = s.appointmentDate || s.dateAppointed || (isPiyush ? '2020-03-30' : '2016-01-25');
+    const sMobile = s.mobile || s.phone || s.phoneNumber || s.contactNumber || s.mobileNo || '—';
+    const sQual = s.qualification || 'Company Secretary';
+    const sExp = s.experience || '—';
+    const sAppDate = s.appointmentDate || s.dateAppointed || '—';
     const sResDate = s.resignationDate || s.dateResigned;
     const hasRes = !!(sResDate && String(sResDate).trim() !== '' && String(sResDate) !== '—');
     const isRes = hasRes || (s.status && String(s.status).trim().toUpperCase() === 'RESIGNED');
     const sStatus = isRes ? 'Resigned' : 'Active';
-    const sAddress = s.registeredAddress || s.address || (isPiyush ? '#13-12, 3 Rhu Cross, Singapore 437433' : '37A TOH CRESCENT SINGAPORE 507947');
+    const sAddress = s.registeredAddress || s.address || '—';
 
     const modalHtml = `
         <div id="edit-secretary-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[10000] p-4">
@@ -5577,42 +5420,7 @@ window.cdSubmitEditSecretary = function(event, index) {
     event.preventDefault();
     if (!state.requirements) state.requirements = {};
     if (!state.requirements.excelData) state.requirements.excelData = {};
-    if (!state.requirements.excelData.secretaries) {
-        state.requirements.excelData.secretaries = [
-            {
-                name: 'Piyush Kumar Chaplot',
-                type: 'Secretary',
-                idNumber: 'S7980739G',
-                nationality: 'Singaporean',
-                appointmentDate: '2020-03-30',
-                resignationDate: '—',
-                email: 'piyush.kumar.chaplot@corporatesg.com',
-                mobile: '+65 9123 4567',
-                address: '#13-12, 3 Rhu Cross, Singapore 437433',
-                acraNo: '',
-                qualification: 'ACIS (Chartered Secretary)',
-                experience: '10+ Years',
-                registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-                status: 'Active'
-            },
-            {
-                name: 'Kalyanasundaram Maran',
-                type: 'Primary',
-                idNumber: 'S8912345B',
-                nationality: 'SINGAPORE CITIZEN',
-                appointmentDate: '2016-01-25',
-                resignationDate: '2020-03-30',
-                email: 'kalyanasundaram.maran@corporatesg.com',
-                mobile: '+65 9876 5432',
-                address: '37A TOH CRESCENT SINGAPORE 507947',
-                acraNo: '',
-                qualification: 'Chartered Secretary',
-                experience: '8 Years',
-                registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-                status: 'Resigned'
-            }
-        ];
-    }
+    if (!Array.isArray(state.requirements.excelData.secretaries)) state.requirements.excelData.secretaries = [];
 
     const statusVal = document.getElementById('edit-sec-status').value;
 
@@ -5641,24 +5449,13 @@ window.cdSubmitEditSecretary = function(event, index) {
 window.cdSelectShareholder = function(idx) {
     cdSelectedShareholderIdx = idx;
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const members = (reqData.members && reqData.members.length > 0) ? reqData.members : [
-        {
-            name: 'ADACTIN GROUP PTY LTD',
-            type: 'Corporate',
-            idNumber: 'SHR-0001',
-            nationality: 'AUSTRALIAN',
-            dateEntered: '2024-08-07',
-            address: '123 MEYER ROAD, #16-03 SINGAPORE - 437934',
-            numberOfShares: '0',
-            shareClass: 'Ordinary',
-            currency: 'SGD',
-            amountPaid: '100,001.00',
-            percentage: '0.00%',
-            status: 'CEASED / CANCELLED'
-        }
-    ];
-    const m = members[idx] || members[0];
+    const members = getRealPortalMembers(reqData);
     const panel = document.getElementById('cd-shareholder-details-panel');
+    if (members.length === 0) {
+        if (panel) panel.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No shareholders recorded yet.</div>';
+        return;
+    }
+    const m = members[idx] || members[0];
     if (!panel) return;
 
     const mName = m.name || m.memberName || m.shareholderName || m.fullName || 'Shareholder';
@@ -5823,94 +5620,50 @@ window.switchUboSubTab = function(tabName) {
 
 function getNormalizedControllers(reqData, companyName = '', uen = '') {
     reqData = reqData || {};
-    const rawControllers = reqData.controllers || (reqData.excelData ? reqData.excelData.controllers : []) || [];
-    const cleanCompNameCtrl = (companyName || '').toLowerCase().trim();
-    const cleanCompUenCtrl = (uen || '').toLowerCase().trim();
-
-    const visibleControllers = [];
-    rawControllers.forEach((c) => {
-        const cNameStr = String(c.name || '').trim();
-        const cleanCName = cNameStr.toLowerCase();
-        const isHeaderRow = 
-            cleanCName === cleanCompNameCtrl ||
-            cleanCName === cleanCompUenCtrl ||
-            cleanCName === 'name' ||
-            cleanCName === 'controller name' ||
-            cleanCName === 'name of controller';
-
-        if (!isHeaderRow && cNameStr !== '') {
-            let pct = "50.00";
-            if (c.ownershipPercentage) {
-                pct = String(c.ownershipPercentage).replace(/[^0-9.]/g, '').trim();
-            } else if (c.ownershipPct) {
-                pct = String(c.ownershipPct).replace(/[^0-9.]/g, '').trim();
-            } else if (c.remarks && String(c.remarks).includes('%')) {
-                pct = String(c.remarks).replace(/[^0-9.]/g, '').trim();
-            }
-            if (!pct || pct === "0.00" || pct === "0") {
-                pct = "50.00";
-            }
-
-            visibleControllers.push({
-                name: cNameStr,
-                role: c.role || "Ultimate Beneficial Owner",
-                status: c.status || "Active",
-                idType: c.idType || (c.idNumber && String(c.idNumber).startsWith('S') ? "NRIC" : "Passport / FIN"),
-                idNumber: c.idNumber || c.idNo || c.nric || c.passport || "—",
-                nationality: c.nationality || "—",
-                dob: c.dob || c.dateOfBirth || "—",
-                email: (c.email || c.emailAddress) && String(c.email || c.emailAddress).trim() !== '' && String(c.email || c.emailAddress).trim() !== '—' ? String(c.email || c.emailAddress).trim() : "—",
-                mobile: (c.mobile || c.phone || c.contactNumber) && String(c.mobile || c.phone || c.contactNumber).trim() !== '' && String(c.mobile || c.phone || c.contactNumber).trim() !== '—' ? String(c.mobile || c.phone || c.contactNumber).trim() : "—",
-                address: c.address || c.residentialAddress || "—",
-                ownershipPct: c.ownershipPct || pct,
-                interestNature: c.interestNature || "Direct Ownership",
-                votingRights: c.votingRights || (c.ownershipPct || pct),
-                controlType: c.controlType || "Ownership of Shares",
-                controlBasis: c.controlBasis || "Shareholding",
-                dateSince: c.dateSince || c.dateOfEntry || c.appointmentDate || "—",
-                pep: c.pep || "No",
-                relatedParty: c.relatedParty || "No",
-                sourceOfWealth: c.sourceOfWealth || "Business Income",
-                purposeOfOwnership: c.purposeOfOwnership || "Investment",
-                remarks: c.remarks || "—"
-            });
-        }
-    });
-
-    if (visibleControllers.length > 0) return visibleControllers;
-
-    return [
-        {
-            name: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            role: 'Ultimate Beneficial Owner',
-            status: 'Active',
-            idType: 'NRIC',
-            idNumber: 'S27145758',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1965-04-24',
-            email: 'jp@1ge.sg',
-            mobile: '6598177292',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            ownershipPct: '99.99',
-            interestNature: 'Direct Ownership',
-            votingRights: '99.99',
-            controlType: 'Ownership of Shares & Voting Rights',
-            controlBasis: 'Holds > 75% of share capital & voting power',
-            dateSince: '2013-05-01',
-            pep: 'No',
-            relatedParty: 'No',
-            sourceOfWealth: 'Business Income',
-            purposeOfOwnership: 'Principal Founder & Major Shareholder',
-            remarks: 'Verified ultimate controller of 3B Trading & Consulting Pte. Ltd.'
-        }
-    ];
+    const kyc = getRealPortalKycData();
+    const rawControllers = reqData.controllers || (reqData.excelData ? reqData.excelData.controllers : null);
+    if (rawControllers && Array.isArray(rawControllers) && rawControllers.length > 0) {
+        return rawControllers;
+    }
+    const shs = getRealPortalMembers(reqData);
+    const autoCtrls = shs.filter(s => (parseFloat(String(s.percentage || '0').replace(/[^0-9.]/g, '')) || 0) >= 25).map(s => ({
+        name: s.name,
+        role: 'Registrable Controller (≥25% Shares)',
+        status: 'Active',
+        idType: s.type === 'Corporate' ? 'UEN' : 'ID / Passport',
+        idNumber: s.idNumber || '—',
+        nationality: s.nationality || '—',
+        dob: '—',
+        email: '—',
+        mobile: '—',
+        address: s.address || '—',
+        votingRights: s.percentage || '—',
+        controlBasis: 'Holds ≥25% shares / voting rights',
+        remarks: companyName ? ('Registered controller of ' + companyName) : ''
+    }));
+    const addCtrls = Array.isArray(kyc.additionalControllers) ? kyc.additionalControllers.map(c => ({
+        name: c.fullName || 'Controller',
+        role: 'Additional Registrable Controller',
+        status: 'Active',
+        idType: c.idType || 'ID / Passport',
+        idNumber: c.idNumber || '—',
+        nationality: c.nationality || '—',
+        dob: c.dateOfBirth || '—',
+        email: c.email || '—',
+        mobile: c.phoneNumber || '—',
+        address: [c.addressStreet, c.addressUnit, c.addressPostalCode, c.addressCountry].filter(Boolean).join(', ') || '—',
+        votingRights: 'Significant Control',
+        controlBasis: c.controlBasis || 'Significant influence or control',
+        remarks: ''
+    })) : [];
+    return [...autoCtrls, ...addCtrls];
 }
 
 window.cdSelectUbo = function(idx) {
     cdSelectedUboIdx = idx;
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const companyName = reqData.companyName || (state.user && state.user.companyName) || '3B Trading & Consulting Pte. Ltd.';
-    const uen = reqData.uen || '201602068C';
+    const companyName = getRealPortalCompanyInfo(reqData).companyName;
+    const uen = getRealPortalCompanyInfo(reqData).uen;
     const controllers = getNormalizedControllers(reqData, companyName, uen);
 
     const u = controllers[idx] || controllers[0];
@@ -6032,16 +5785,7 @@ window.cdSelectUbo = function(idx) {
 };
 
 // --- ACTIVITIES TIMELINE LOGIC MATCHING ADMIN PORTAL 1-TO-1 ---
-window.cdActivitiesList = [
-    { date: "12 Jul 2026", time: "10:42 AM", title: "Document Uploaded", desc: "Constitution.pdf was uploaded in Company > Constitution & BizFile", user: "Sarah Lee", avatar: "SL", role: "Senior Analyst" },
-    { date: "12 Jul 2026", time: "10:30 AM", title: "Company Profile Updated", desc: "Corporate profile information has been updated", user: "Daniel Wong", avatar: "DW", role: "Compliance Manager" },
-    { date: "11 Jul 2026", time: "04:32 PM", title: "Document Rejected", desc: "AddressProof_JohnTan.pdf was rejected.<br><strong>Reason:</strong> Document is not clear. Please upload a clearer copy.", user: "Emily Chen", avatar: "EC", role: "Analyst" },
-    { date: "11 Jul 2026", time: "02:11 PM", title: "Document Pending Review", desc: "ShareCertificate_Sample.pdf is pending review", user: "Daniel Wong", avatar: "DW", role: "Compliance Manager" },
-    { date: "10 Jul 2026", time: "03:21 PM", title: "Document Verified", desc: "NRIC_JohnTan.pdf was verified", user: "Sarah Lee", avatar: "SL", role: "Senior Analyst" },
-    { date: "10 Jul 2026", time: "10:02 AM", title: "Director Added", desc: "John Tan was added as Director", user: "Sarah Lee", avatar: "SL", role: "Senior Analyst" },
-    { date: "09 Jul 2026", time: "05:44 PM", title: "Document Pending Review", desc: "BankStatement_Sample.pdf is pending review", user: "Emily Chen", avatar: "EC", role: "Analyst" },
-    { date: "09 Jul 2026", time: "09:15 AM", title: "Company Onboarded", desc: "Company files setup and welcome logs created", user: "Sarah Lee", avatar: "SL", role: "Senior Analyst" }
-];
+window.cdActivitiesList = [];
 
 window.renderCdActivityTimeline = function() {
     const container = document.getElementById('cd-activity-timeline-list');
@@ -6055,16 +5799,19 @@ window.renderCdActivityTimeline = function() {
     const typeFilter = typeFilterEl ? typeFilterEl.value : 'all';
     const userFilter = userFilterEl ? userFilterEl.value : 'all';
 
-    const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const customActs = reqData.activities || (reqData.excelData ? reqData.excelData.activities : []) || [];
-    const sourceList = (customActs && customActs.length > 0) ? customActs : window.cdActivitiesList;
-
+    const sourceList = getRealPortalActivities();
     const filtered = sourceList.filter(a => {
         const matchesSearch = (a.title || '').toLowerCase().includes(searchVal) || (a.desc || '').toLowerCase().includes(searchVal);
         const matchesType = typeFilter === 'all' || a.title === typeFilter;
         const matchesUser = userFilter === 'all' || a.user === userFilter;
         return matchesSearch && matchesType && matchesUser;
     });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<div class="p-8 text-center text-slate-400 text-xs">No activity recorded yet.</div>';
+        if (window.lucide) window.lucide.createIcons();
+        return;
+    }
 
     container.innerHTML = filtered.map(a => {
         let iconHtml = '';
@@ -6086,30 +5833,28 @@ window.renderCdActivityTimeline = function() {
 
         return `
             <div class="relative flex items-start gap-4">
-                <div class="absolute -left-[45px] top-0 flex flex-col items-end w-12 shrink-0">
-                    <span class="font-bold text-slate-800 text-[10px]">${dateDisplay}</span>
-                    <span class="text-slate-400 text-[9px] font-medium mt-0.5">${a.time || ''}</span>
+                <div class="absolute -left-12 top-0 text-[10px] text-slate-400 font-bold w-10 text-right leading-tight">
+                    ${dateDisplay}<br><span class="text-[9px] font-medium">${a.time || ''}</span>
                 </div>
                 ${iconHtml}
-                <div class="flex-grow bg-slate-50/20 hover:bg-slate-50/50 border border-slate-100/50 p-4 rounded-2xl shadow-sm flex items-center justify-between gap-4 transition-all">
-                    <div>
-                        <h5 class="font-extrabold text-slate-800 text-xs">${a.title}</h5>
-                        <p class="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">${a.desc}</p>
-                    </div>
-                    <div class="flex items-center gap-2.5 shrink-0">
-                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs">
-                            ${a.avatar || (a.user ? a.user.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase() : 'U')}
+                <div class="flex-1 bg-slate-50/70 border border-slate-100 p-4 rounded-2xl hover:bg-slate-50 transition-all">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <h5 class="font-extrabold text-slate-900 text-xs">${a.title}</h5>
+                            <p class="text-[11px] text-slate-500 mt-1">${a.desc || ''}</p>
                         </div>
-                        <div class="text-left">
-                            <div class="font-bold text-slate-800 text-[10px]">${a.user || 'System'}</div>
-                            <div class="text-slate-400 text-[9px] font-semibold mt-0.5">${a.role || 'Staff'}</div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <div class="w-7 h-7 rounded-full bg-blue-100 text-blue-600 font-extrabold text-[10px] flex items-center justify-center">${a.avatar || 'SC'}</div>
+                            <div class="text-right">
+                                <span class="font-bold text-slate-900 text-[11px] block leading-none">${a.user || 'System'}</span>
+                                <span class="text-[9px] text-slate-400 font-medium">${a.role || ''}</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         `;
-    }).join('') || '<p class="text-slate-400 italic text-xs">No activity logs recorded.</p>';
-
+    }).join('');
     if (window.lucide) window.lucide.createIcons();
 };
 
@@ -6125,248 +5870,71 @@ window.clearCdActivityFilters = function() {
 
 function renderProfile(container, initialSubTab = 'overview') {
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const companyName = reqData.companyName || (state.user && state.user.companyName) || '3B Trading & Consulting Pte. Ltd.';
-    const uen = reqData.uen || '201602068C';
-    const companyType = reqData.companyType || 'Exempt Private Company limited by shares';
-    const incorporationDate = reqData.incorporationDate || '26 Jan 2016';
-    const companyAge = reqData.companyAge || '10 Years, 7 Months';
-    const jurisdiction = reqData.jurisdiction || 'Singapore';
-    const status = reqData.status || 'COMPLETED';
-    const registeredAddress = reqData.registeredOfficeAddress || '37A TOH CRESCENT SINGAPORE 507947';
+    const _info = getRealPortalCompanyInfo(reqData);
+    const companyName = _info.companyName;
+    const uen = _info.uen;
+    const companyType = _info.companyType;
+    const incorporationDate = _info.incorporationDate;
+    const companyAge = _info.companyAge;
+    const jurisdiction = _info.jurisdiction;
+    const status = reqData.status || 'ACTIVE';
+    const registeredAddress = _info.registeredOfficeAddress;
 
-    // Lists with fallbacks
-    const directors = (reqData.directors && reqData.directors.length > 0) ? reqData.directors : [
-        {
-            name: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            type: 'Director',
-            idNumber: 'S27145758',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1965-04-24',
-            appointmentDate: '2013-05-01',
-            email: 'jp@1ge.sg',
-            mobile: '6598177292',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'VERIFIED'
-        },
-        {
-            name: 'PRAKASH SANILA JAYA',
-            type: 'Director',
-            idNumber: 'S7823419A',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1978-08-12',
-            appointmentDate: '2018-02-15',
-            email: 'sanila@globalconsul.com',
-            mobile: '6591234567',
-            address: '12 MARINA BOULEVARD SINGAPORE 018982',
-            status: 'VERIFIED'
-        }
-    ];
-
-    const secretaries = (reqData.secretaries && reqData.secretaries.length > 0) ? reqData.secretaries : [
-        {
-            name: 'Piyush Kumar Chaplot',
-            type: 'Secretary',
-            idNumber: 'S7980739G',
-            nationality: 'Singaporean',
-            appointmentDate: '2020-03-30',
-            resignationDate: '—',
-            email: 'piyush.kumar.chaplot@corporatesg.com',
-            mobile: '+65 9123 4567',
-            address: '#13-12, 3 Rhu Cross, Singapore 437433',
-            acraNo: 'S7980739G',
-            qualification: 'ACIS (Chartered Secretary)',
-            experience: '10+ Years',
-            registeredAddress: '#13-12, 3 Rhu Cross, Singapore 437433',
-            status: 'Active'
-        },
-        {
-            name: 'Kalyanasundaram Maran',
-            type: 'Primary',
-            idNumber: 'S8912345B',
-            nationality: 'SINGAPORE CITIZEN',
-            appointmentDate: '2016-01-25',
-            resignationDate: '2020-03-30',
-            email: 'kalyanasundaram.maran@corporatesg.com',
-            mobile: '+65 9876 5432',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            acraNo: 'AC20160012',
-            qualification: 'Chartered Secretary',
-            experience: '8 Years',
-            registeredAddress: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'Resigned'
-        }
-    ];
-
-    const rawAuditors = reqData.auditors || (reqData.excelData ? reqData.excelData.auditors : []) || [];
-    const cleanCompName = (companyName || '').toLowerCase().trim();
-    const cleanCompUen = (uen || '').toLowerCase().trim();
-
-    const visibleAuditors = [];
-    rawAuditors.forEach(a => {
-        const firmNameStr = String(a.firmName || a.name || '').trim();
-        const cleanFirmName = firmNameStr.toLowerCase();
-        const resDateStr = String(a.resignationDate || '').trim();
-
-        const isHeaderRow = 
-            resDateStr === 'Last updated' || 
-            cleanFirmName === cleanCompName ||
-            cleanFirmName === cleanCompUen ||
-            cleanFirmName === 'name of the firm' ||
-            cleanFirmName === 'name of firm' ||
-            cleanFirmName === 'firm name';
-
-        if (!isHeaderRow && firmNameStr !== '') {
-            visibleAuditors.push({
-                firmName: a.firmName || a.name || '',
-                uen: a.uen || a.registrationNo || a.idNumber || '—',
-                address: a.address || '—',
-                appointmentDate: a.appointmentDate || '—',
-                resignationDate: a.resignationDate || '—',
-                notes: a.notes || '—'
-            });
-        }
-    });
-
-    const auditors = (visibleAuditors.length > 0) ? visibleAuditors : [
-        {
-            firmName: 'STAMFORD ASSOCIATES LLP',
-            uen: 'T07LL0683E',
-            address: '7500A BEACH ROAD, #08-313 THE PLAZA, SINGAPORE - 199591',
-            appointmentDate: '2013-05-01',
-            resignationDate: '2017-05-01',
-            notes: 'Statutory Auditor'
-        }
-    ];
-
-    const members = (reqData.members && reqData.members.length > 0) ? reqData.members : [
-        {
-            name: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            type: 'Individual',
-            idNumber: 'S27145758',
-            nationality: 'SINGAPORE CITIZEN',
-            dateEntered: '2016-01-26',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            numberOfShares: '1,999,999',
-            shareClass: 'Ordinary',
-            currency: 'SGD',
-            amountPaid: '1,999,999',
-            percentage: '99.99%',
-            certNo: 'CERT-001'
-        },
-        {
-            name: 'PRAKASH SANILA JAYA',
-            type: 'Individual',
-            idNumber: 'S7823419A',
-            nationality: 'SINGAPORE CITIZEN',
-            dateEntered: '2018-02-15',
-            address: '12 MARINA BOULEVARD SINGAPORE 018982',
-            numberOfShares: '1',
-            shareClass: 'Ordinary',
-            currency: 'SGD',
-            amountPaid: '1',
-            percentage: '0.01%',
-            certNo: 'CERT-002'
-        }
-    ];
-
+    const directors = getRealPortalDirectors(reqData);
+    const secretaries = getRealPortalSecretaries(reqData);
+    const auditors = getRealPortalAuditors(reqData, companyName, uen);
+    const members = getRealPortalMembers(reqData);
     const controllers = getNormalizedControllers(reqData, companyName, uen);
-
-    const allotments = (reqData.allotments && reqData.allotments.length > 0) ? reqData.allotments : [
-        {
-            allotmentDate: '2016-01-26',
-            memberName: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            shareClass: 'Ordinary',
-            sharesApplied: '1,999,999',
-            currency: 'SGD',
-            depositAmount: '1,999,999',
-            amountAllotted: '1,999,999',
-            certNo: 'CERT-001'
-        }
-    ];
-
-    const rons = (reqData.rons && reqData.rons.length > 0) ? reqData.rons : [
-        {
-            dateOfEntry: '2016-01-26',
-            nomineeName: 'N/A (Direct Owner)',
-            nominatorName: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            nominatorIdNumber: 'S27145758',
-            nominatorNationality: 'SINGAPORE CITIZEN',
-            nominatorAddress: '37A TOH CRESCENT SINGAPORE 507947',
-            nominatorNotes: 'Direct beneficial owner'
-        }
-    ];
-
-    const transfers = (reqData.transfers && reqData.transfers.length > 0) ? reqData.transfers : [
-        {
-            transferDate: '2018-02-15',
-            shareClass: 'Ordinary',
-            transferor: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH (CERT-001)',
-            sharesTransferred: '1',
-            transferee: 'PRAKASH SANILA JAYA (CERT-002)',
-            price: 'SGD 1.00'
-        }
-    ];
+    const allotments = (reqData.allotments && reqData.allotments.length > 0)
+        ? reqData.allotments
+        : members.map((m, idx) => ({
+            allotmentDate: m.dateEntered || 'Pending',
+            memberName: m.name,
+            shareClass: m.shareClass || 'Ordinary',
+            sharesApplied: m.numberOfShares || '0',
+            currency: m.currency || 'SGD',
+            depositAmount: m.amountPaid || '0.00',
+            amountAllotted: m.amountPaid || '0.00',
+            certNo: m.certNo || String(idx + 1)
+        }));
+    const kycData = getRealPortalKycData();
+    const rons = (reqData.rons && reqData.rons.length > 0)
+        ? reqData.rons
+        : (Array.isArray(kycData.nomineeShareholderEntries) ? kycData.nomineeShareholderEntries.map(e => ({
+            dateOfEntry: 'Pending',
+            nomineeName: e.nomineeShareholderId || 'Nominee Shareholder',
+            nominatorName: e.nominatorRecord?.fullName || 'Nominator',
+            nominatorIdNumber: e.nominatorRecord?.idNumber || '—',
+            nominatorNationality: e.nominatorRecord?.nationality || '—',
+            nominatorAddress: e.nominatorRecord?.address || '—',
+            nominatorNotes: ''
+        })) : []);
+    const transfers = (reqData.transfers && reqData.transfers.length > 0) ? reqData.transfers : [];
 
     const savedAml = reqData.amlData || reqData.aml || [];
     const amlNames = new Set();
-    if (directors && Array.isArray(directors)) {
-        directors.forEach(d => { if (d.name) amlNames.add(d.name.trim()); });
-    }
-    if (secretaries && Array.isArray(secretaries)) {
-        secretaries.forEach(s => { if (s.name) amlNames.add(s.name.trim()); });
-    }
+    directors.forEach(d => { if (d.name) amlNames.add(d.name.trim()); });
+    secretaries.forEach(s => { if (s.name) amlNames.add(s.name.trim()); });
     const cleanAmlName = (n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
-
     const amlData = [];
     amlNames.forEach(name => {
         const saved = savedAml ? savedAml.find(a => cleanAmlName(a.name) === cleanAmlName(name)) : null;
         amlData.push({
             name: name,
-            aml1: saved ? (saved.aml1 || '') : '',
-            aml2: saved ? (saved.aml2 || '') : '',
-            aml3: saved ? (saved.aml3 || '') : '',
-            cdd: saved ? (saved.cdd || '') : '',
-            cdd2: saved ? (saved.cdd2 || '') : '',
-            cdd3: saved ? (saved.cdd3 || '') : '',
-            googleSearch: saved ? (saved.googleSearch || '') : '',
-            bankStatement: saved ? (saved.bankStatement || '') : ''
+            aml1: saved ? (saved.aml1 || '—') : '—',
+            aml2: saved ? (saved.aml2 || '—') : '—',
+            aml3: saved ? (saved.aml3 || '—') : '—',
+            cdd: saved ? (saved.cdd || '—') : '—',
+            cdd2: saved ? (saved.cdd2 || '—') : '—',
+            cdd3: saved ? (saved.cdd3 || '—') : '—',
+            googleSearch: saved ? (saved.googleSearch || '—') : '—',
+            bankStatement: saved ? (saved.bankStatement || '—') : '—'
         });
     });
 
-    if (savedAml && Array.isArray(savedAml)) {
-        savedAml.forEach(saved => {
-            if (!saved.name) return;
-            const exists = amlData.some(a => cleanAmlName(a.name) === cleanAmlName(saved.name));
-            if (!exists) {
-                amlData.push({
-                    name: saved.name,
-                    aml1: saved.aml1 || '',
-                    aml2: saved.aml2 || '',
-                    aml3: saved.aml3 || '',
-                    cdd: saved.cdd || '',
-                    cdd2: saved.cdd2 || '',
-                    cdd3: saved.cdd3 || '',
-                    googleSearch: saved.googleSearch || '',
-                    bankStatement: saved.bankStatement || ''
-                });
-            }
-        });
-    }
-
-    if (amlData.length === 0) {
-        amlData.push(
-            { name: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH', aml1: '2016-06-14', aml2: '2023-05-17', aml3: '-', cdd: '2016-01-25', cdd2: '2024-02-04', cdd3: '-', googleSearch: '2025-06-11', bankStatement: '-' },
-            { name: 'PRAKASH SANILA JAYA', aml1: '2016-06-14', aml2: '2023-05-17', aml3: '-', cdd: '2016-01-25', cdd2: '2024-02-04', cdd3: '-', googleSearch: '2025-06-11', bankStatement: '-' },
-            { name: 'Piyush Kumar Chaplot', aml1: '2020-03-30', aml2: '2023-05-17', aml3: '-', cdd: '2020-03-30', cdd2: '2024-02-04', cdd3: '-', googleSearch: '2025-06-11', bankStatement: '-' },
-            { name: 'Kalyanasundaram Maran', aml1: '2016-01-25', aml2: '2020-03-30', aml3: '-', cdd: '2016-01-25', cdd2: '2020-03-30', cdd3: '-', googleSearch: '2020-03-30', bankStatement: '-' }
-        );
-    }
-
-    const acraTransactions = [
-        { date: '2026-01-26', desc: 'Annual Return Filed for FY 2025', lodgedBy: 'SHU QING LIM', lodgedDate: '2026-01-26', notes: 'ACRA Reference AR-2026-90123' },
-        { date: '2025-06-30', desc: 'Notice of Change of Officers / Particulars', lodgedBy: 'SHU QING LIM', lodgedDate: '2025-06-30', notes: 'Director Address Update' },
-        { date: '2016-01-26', desc: 'Company Incorporation Lodgement', lodgedBy: 'Globalisor System', lodgedDate: '2016-01-26', notes: 'Incorporation Registration Passed' }
-    ];
+    const acraTransactions = Array.isArray(reqData.acraTransactions) ? reqData.acraTransactions : [];
+    const _realActivities = getRealPortalActivities();
+    const _compItems = getRealPortalComplianceItems();
 
     container.innerHTML = `
         <div class="space-y-6">
@@ -6460,11 +6028,11 @@ function renderProfile(container, initialSubTab = 'overview') {
                             </div>
                             <div>
                                 <span class="text-slate-400 font-bold block mb-1">Primary SSIC & Activity Description</span>
-                                <div class="font-bold text-slate-900 leading-relaxed">${reqData.primaryActivity || 'General Wholesale Trade'}</div>
+                                <div class="font-bold text-slate-900 leading-relaxed">${_info.primaryActivity}</div>
                             </div>
                             <div>
                                 <span class="text-slate-400 font-bold block mb-1">Secondary SSIC & Activity Description</span>
-                                <div class="font-bold text-slate-900 leading-relaxed">${reqData.secondaryActivity || 'Information Technology Consultancy'}</div>
+                                <div class="font-bold text-slate-900 leading-relaxed">${_info.secondaryActivity}</div>
                             </div>
                             <div>
                                 <span class="text-slate-400 font-bold block mb-1">Company Status</span>
@@ -6501,11 +6069,11 @@ function renderProfile(container, initialSubTab = 'overview') {
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-start">
                                         <span class="font-extrabold text-slate-800 text-xs">Financial Year End (FYE)</span>
-                                        <span class="font-extrabold text-slate-900 text-xs">30 Dec 2025</span>
+                                        <span class="font-extrabold text-slate-900 text-xs">${_info.fye}</span>
                                     </div>
                                     <div class="flex justify-between items-start mt-0.5">
-                                        <span class="text-slate-400 font-medium text-[11px]">Every year on 30 Dec</span>
-                                        <span class="text-emerald-500 font-bold text-[11px]">In 4 months</span>
+                                        <span class="text-slate-400 font-medium text-[11px]">Configured Financial Year End</span>
+                                        <span class="text-emerald-600 font-bold text-[11px]">${_info.fye !== 'Not set' ? 'Set' : 'Pending'}</span>
                                     </div>
                                 </div>
                             </div>
@@ -6518,7 +6086,7 @@ function renderProfile(container, initialSubTab = 'overview') {
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-start">
                                         <span class="font-extrabold text-slate-800 text-xs">Last AGM Date</span>
-                                        <span class="font-extrabold text-slate-900 text-xs">30 Jun 2026</span>
+                                        <span class="font-extrabold text-slate-900 text-xs">${reqData.lastAgmDate || 'Pending'}</span>
                                     </div>
                                     <div class="flex justify-between items-start mt-0.5">
                                         <span class="text-slate-400 font-medium text-[11px]">Due within 6 months of FYE</span>
@@ -6535,7 +6103,7 @@ function renderProfile(container, initialSubTab = 'overview') {
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-start">
                                         <span class="font-extrabold text-slate-800 text-xs">Date of Annual Return</span>
-                                        <span class="font-extrabold text-slate-900 text-xs">30 Jul 2026</span>
+                                        <span class="font-extrabold text-slate-900 text-xs">${reqData.annualReturnDate || 'Pending'}</span>
                                     </div>
                                     <div class="flex justify-between items-start mt-0.5">
                                         <span class="text-slate-400 font-medium text-[11px]">Due within 30 days of AGM</span>
@@ -6891,82 +6459,43 @@ function renderProfile(container, initialSubTab = 'overview') {
             <div id="cd-panel-allotments" class="cd-panel hidden space-y-6">
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Register of Applications and Allotments</h3>
-                                <p class="text-xs text-slate-400 mt-0.5">Record of share applications, deposits, certificate numbers, and share allotments</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Register of Applications and Allotments</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Record of share applications, deposits, certificate numbers, and share allotments</p>
                         </div>
-                        <span class="px-3 py-1 bg-blue-50 text-blue-600 font-extrabold text-xs rounded-full border border-blue-100">3 Allotments</span>
+                        <span class="px-3 py-1 bg-blue-50 text-blue-600 font-extrabold text-xs rounded-full border border-blue-100">${allotments.length} Allotment(s)</span>
                     </div>
-
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs border border-slate-100 rounded-2xl overflow-hidden">
                             <thead>
                                 <tr class="bg-slate-50 text-slate-400 font-extrabold uppercase border-b border-slate-200">
-                                    <th class="p-3">APPLICATION DATE</th>
                                     <th class="p-3">ALLOTMENT DATE</th>
                                     <th class="p-3">APPLICANT NAME</th>
                                     <th class="p-3">SHARE CLASS</th>
                                     <th class="p-3 text-right">SHARES APPLIED</th>
                                     <th class="p-3">CURRENCY</th>
-                                    <th class="p-3 text-right">DEPOSIT AMOUNT</th>
                                     <th class="p-3 text-right">AMOUNT ALLOTTED</th>
                                     <th class="p-3 text-center">CERT NO.</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
-                                <tr class="hover:bg-slate-50/50 transition">
-                                    <td class="p-3 font-bold text-slate-900">2016-01-25</td>
-                                    <td class="p-3">2016-01-25</td>
-                                    <td class="p-3 font-extrabold text-slate-900">VIKRAM KUMAR</td>
-                                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">Ordinary</span></td>
-                                    <td class="p-3 text-right font-mono font-bold">500</td>
-                                    <td class="p-3">USD</td>
-                                    <td class="p-3 text-right font-mono font-bold">500</td>
-                                    <td class="p-3 text-right text-slate-400">-</td>
-                                    <td class="p-3 text-center font-extrabold text-slate-900">1</td>
-                                </tr>
-                                <tr class="hover:bg-slate-50/50 transition">
-                                    <td class="p-3 font-bold text-slate-900">2016-01-25</td>
-                                    <td class="p-3">2016-01-25</td>
-                                    <td class="p-3 font-extrabold text-slate-900">AMBICA KUMAR</td>
-                                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">Ordinary</span></td>
-                                    <td class="p-3 text-right font-mono font-bold">300</td>
-                                    <td class="p-3">USD</td>
-                                    <td class="p-3 text-right font-mono font-bold">300</td>
-                                    <td class="p-3 text-right text-slate-400">-</td>
-                                    <td class="p-3 text-center font-extrabold text-slate-900">2</td>
-                                </tr>
-                                <tr class="hover:bg-slate-50/50 transition">
-                                    <td class="p-3 font-bold text-slate-900">2016-01-25</td>
-                                    <td class="p-3">2016-01-25</td>
-                                    <td class="p-3 font-extrabold text-slate-900">CEDRIC ROBERT RAYMOND SEGUIN</td>
-                                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">Ordinary</span></td>
-                                    <td class="p-3 text-right font-mono font-bold">200</td>
-                                    <td class="p-3">USD</td>
-                                    <td class="p-3 text-right font-mono font-bold">200</td>
-                                    <td class="p-3 text-right text-slate-400">-</td>
-                                    <td class="p-3 text-center font-extrabold text-slate-900">3</td>
-                                </tr>
-                                <tr class="bg-slate-50/80 text-slate-900 font-extrabold">
-                                    <td colspan="4" class="p-3 uppercase">TOTAL</td>
-                                    <td class="p-3 text-right font-mono text-blue-600 text-sm">1,000</td>
-                                    <td class="p-3"></td>
-                                    <td class="p-3 text-right font-mono text-slate-900 text-sm">1,000</td>
-                                    <td class="p-3 text-right text-slate-400">-</td>
-                                    <td class="p-3"></td>
-                                </tr>
+                                ${allotments.length === 0 ? '<tr><td colspan="7" class="p-6 text-center text-slate-400">No share allotments recorded yet.</td></tr>' : allotments.map(al => `
+                                    <tr class="hover:bg-slate-50/50 transition">
+                                        <td class="p-3">${al.allotmentDate || 'Pending'}</td>
+                                        <td class="p-3 font-extrabold text-slate-900">${al.memberName || 'Shareholder'}</td>
+                                        <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">${al.shareClass || 'Ordinary'}</span></td>
+                                        <td class="p-3 text-right font-mono font-bold">${al.sharesApplied || '0'}</td>
+                                        <td class="p-3">${al.currency || 'SGD'}</td>
+                                        <td class="p-3 text-right font-mono font-bold">${al.amountAllotted || '0.00'}</td>
+                                        <td class="p-3 text-center font-extrabold text-slate-900">${al.certNo || '—'}</td>
+                                    </tr>
+                                `).join('')}
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <!-- Panel 9: RONS -->
             <div id="cd-panel-rons" class="cd-panel hidden space-y-6">
                 <div class="flex justify-between items-start">
                     <div>
@@ -7022,53 +6551,41 @@ function renderProfile(container, initialSubTab = 'overview') {
             <div id="cd-panel-transfers" class="cd-panel hidden space-y-6">
                 <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
                     <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-purple-600"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                            </div>
-                            <div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Register of Transfers</h3>
-                                <p class="text-xs text-slate-400 mt-0.5">Historical record of share transfers, transferor, transferee details, and considerations</p>
-                            </div>
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Register of Transfers</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Historical record of share transfers, transferor, transferee details, and considerations</p>
                         </div>
-                        <span class="px-3 py-1 bg-purple-50 text-purple-600 font-extrabold text-xs rounded-full border border-purple-100">1 Transfer</span>
+                        <span class="px-3 py-1 bg-purple-50 text-purple-600 font-extrabold text-xs rounded-full border border-purple-100">${transfers.length} Transfer(s)</span>
                     </div>
-
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs border border-slate-100 rounded-2xl overflow-hidden">
                             <thead>
                                 <tr class="bg-slate-50 text-slate-400 font-extrabold uppercase border-b border-slate-200">
                                     <th class="p-3">DATE OF TRANSFER</th>
                                     <th class="p-3">SHARE CLASS</th>
-                                    <th class="p-3">TRANSFEROR (NAME & CERT #)</th>
+                                    <th class="p-3">TRANSFEROR</th>
                                     <th class="p-3 text-right">SHARES TRANSFERRED</th>
-                                    <th class="p-3">TRANSFEREE DETAILS (NAME, ADDRESS & CERT #)</th>
-                                    <th class="p-3">PRICE / CONSIDERATION</th>
+                                    <th class="p-3">TRANSFEREE</th>
+                                    <th class="p-3">CONSIDERATION</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
-                                <tr class="hover:bg-slate-50/50 transition">
-                                    <td class="p-3 font-bold text-slate-900">2019-11-28</td>
-                                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">Ordinary Shares</span></td>
-                                    <td class="p-3">
-                                        <div class="font-extrabold text-slate-900">CEDRIC ROBERT RAYMOND SEGUIN</div>
-                                        <div class="text-[10px] text-slate-400 font-medium">Cert No: 3</div>
-                                    </td>
-                                    <td class="p-3 text-right font-mono font-extrabold text-blue-600 text-sm">200</td>
-                                    <td class="p-3">
-                                        <div class="font-extrabold text-slate-900">AMBICA KUMAR</div>
-                                        <div class="text-[10px] text-slate-400 font-medium leading-tight">123 MEYER ROAD, #16-03 THE MAKENA, SINGAPORE - 437934</div>
-                                        <div class="text-[10px] text-slate-400 font-medium">Cert No: 4</div>
-                                    </td>
-                                    <td class="p-3 font-extrabold text-emerald-600">US$1/-</td>
-                                </tr>
+                                ${transfers.length === 0 ? '<tr><td colspan="6" class="p-6 text-center text-slate-400">No share transfers recorded yet.</td></tr>' : transfers.map(tr => `
+                                    <tr class="hover:bg-slate-50/50 transition">
+                                        <td class="p-3 font-bold text-slate-900">${tr.transferDate || '—'}</td>
+                                        <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-600 border border-blue-100">${tr.shareClass || 'Ordinary'}</span></td>
+                                        <td class="p-3 font-bold">${tr.transferor || '—'}</td>
+                                        <td class="p-3 text-right font-mono font-extrabold text-blue-600">${tr.sharesTransferred || '0'}</td>
+                                        <td class="p-3 font-bold">${tr.transferee || '—'}</td>
+                                        <td class="p-3 font-extrabold text-emerald-600">${tr.price || '—'}</td>
+                                    </tr>
+                                `).join('')}
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <!-- Panel 11: Documents -->
             <div id="cd-panel-documents" class="cd-panel hidden space-y-6">
                 <!-- Document Vault embedded directly -->
                 <div id="cd-documents-vault-wrapper"></div>
@@ -7076,221 +6593,61 @@ function renderProfile(container, initialSubTab = 'overview') {
 
             <!-- Panel 12: Compliance -->
             <div id="cd-panel-compliance" class="cd-panel hidden space-y-6">
+                ${(() => {
+                    const tot = _compItems.length;
+                    const comp = _compItems.filter(c => String(c.status || '').toLowerCase() === 'compliant' || String(c.status || '').toLowerCase() === 'completed').length;
+                    const due = _compItems.filter(c => String(c.status || '').toLowerCase().includes('due')).length;
+                    const ovd = _compItems.filter(c => String(c.status || '').toLowerCase().includes('overdue')).length;
+                    const pct = (n) => tot > 0 ? Math.round((n / tot) * 100) : 0;
+                    return `
                 <div class="flex justify-between items-start">
                     <div>
                         <h3 class="font-extrabold text-slate-900 text-xl">Compliance Overview</h3>
                         <p class="text-xs text-slate-400 mt-1">Track statutory filing requirements and timelines</p>
                     </div>
-                    <button onclick="alert('Compliance Calendar')" class="px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm">
+                    <button onclick="switchTab('compliance')" class="px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold rounded-xl text-xs">
                         View Calendar
                     </button>
                 </div>
-
-                <!-- 4 Overview Stat Cards -->
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                     <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold">
-                            7
-                        </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">TOTAL REQUIREMENTS</span>
-                            <span class="font-extrabold text-slate-900 text-lg">7</span>
-                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-extrabold">${tot}</div>
+                        <div><span class="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider block">TOTAL REQUIREMENTS</span><span class="font-extrabold text-slate-900 text-lg">${tot}</span></div>
                     </div>
-
-                    <div class="bg-white p-5 rounded-2xl border border-emerald-100/80 bg-emerald-50/20 shadow-sm flex items-center gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-extrabold text-xs">
-                            57%
-                        </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-extrabold text-emerald-600 tracking-wider block">COMPLIANT</span>
-                            <span class="font-extrabold text-slate-900 text-lg">4 (57.1%)</span>
-                        </div>
+                    <div class="bg-white p-5 rounded-2xl border border-emerald-100/80 shadow-sm flex items-center gap-4">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-extrabold text-xs">${pct(comp)}%</div>
+                        <div><span class="text-[10px] uppercase font-extrabold text-emerald-600 tracking-wider block">COMPLIANT</span><span class="font-extrabold text-slate-900 text-lg">${comp} (${pct(comp)}%)</span></div>
                     </div>
-
-                    <div class="bg-white p-5 rounded-2xl border border-amber-100/80 bg-amber-50/20 shadow-sm flex items-center gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center font-extrabold text-xs">
-                            29%
-                        </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-extrabold text-amber-600 tracking-wider block">DUE SOON</span>
-                            <span class="font-extrabold text-slate-900 text-lg">2 (28.6%)</span>
-                        </div>
+                    <div class="bg-white p-5 rounded-2xl border border-amber-100/80 shadow-sm flex items-center gap-4">
+                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center font-extrabold text-xs">${pct(due)}%</div>
+                        <div><span class="text-[10px] uppercase font-extrabold text-amber-600 tracking-wider block">DUE SOON</span><span class="font-extrabold text-slate-900 text-lg">${due} (${pct(due)}%)</span></div>
                     </div>
-
-                    <div class="bg-white p-5 rounded-2xl border border-rose-100/80 bg-rose-50/20 shadow-sm flex items-center gap-4">
-                        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-extrabold text-xs">
-                            14%
-                        </div>
-                        <div>
-                            <span class="text-[10px] uppercase font-extrabold text-rose-600 tracking-wider block">OVERDUE</span>
-                            <span class="font-extrabold text-slate-900 text-lg">1 (14.3%)</span>
-                        </div>
+                    <div class="bg-white p-5 rounded-2xl border border-rose-100/80 shadow-sm flex items-center gap-4">
+                        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-extrabold text-xs">${pct(ovd)}%</div>
+                        <div><span class="text-[10px] uppercase font-extrabold text-rose-600 tracking-wider block">OVERDUE</span><span class="font-extrabold text-slate-900 text-lg">${ovd} (${pct(ovd)}%)</span></div>
                     </div>
                 </div>
-
-                <div class="grid grid-cols-12 gap-6">
-                    <!-- Left: Requirements Table -->
-                    <div class="col-span-12 lg:col-span-8 bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-                        <h4 class="font-extrabold text-slate-900 text-sm">Compliance Requirements</h4>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs border border-slate-100 rounded-2xl overflow-hidden">
-                                <thead>
-                                    <tr class="bg-slate-50 text-slate-400 font-extrabold uppercase border-b border-slate-200">
-                                        <th class="p-3">REQUIREMENT</th>
-                                        <th class="p-3">CATEGORY</th>
-                                        <th class="p-3">FREQUENCY</th>
-                                        <th class="p-3">DUE DATE</th>
-                                        <th class="p-3">STATUS</th>
-                                        <th class="p-3">DAYS TO DUE</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">Financial Year End (FYE)</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">Set financial year end date</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Accounting</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2026-12-31</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">COMPLIANT</span></td>
-                                        <td class="p-3 text-emerald-600 font-bold">In 6 months</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">Last AGM</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">Conduct Annual General Meeting</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Statutory</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2026-06-30</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">COMPLIANT</span></td>
-                                        <td class="p-3 text-emerald-600 font-bold">In 2 months</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">XBRL Filing</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">XBRL Financial Statements</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Statutory</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2026-07-31</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 text-amber-600 border border-amber-100">DUE SOON</span></td>
-                                        <td class="p-3 text-amber-600 font-bold">In 3 months</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">Annual Return Filing</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">File Annual Return with ACRA</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Statutory</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2026-08-15</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 text-amber-600 border border-amber-100">DUE SOON</span></td>
-                                        <td class="p-3 text-amber-600 font-bold">In 3 months</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition bg-rose-50/10">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">AGM for FY 2025</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">Conduct Annual General Meeting</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Statutory</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2025-03-31</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-rose-50 text-rose-600 border border-rose-100">OVERDUE</span></td>
-                                        <td class="p-3 text-rose-600 font-bold">Overdue by 109 days</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">Board Resolution Update</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">Update Board Resolution records</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Governance</td>
-                                        <td class="p-3 text-slate-500">As Needed</td>
-                                        <td class="p-3 text-slate-400 font-bold">-</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">COMPLIANT</span></td>
-                                        <td class="p-3 text-slate-400 font-bold">-</td>
-                                    </tr>
-                                    <tr class="hover:bg-slate-50/50 transition">
-                                        <td class="p-3">
-                                            <div class="font-extrabold text-slate-900">Corporate Secretary Review</div>
-                                            <div class="text-[10px] text-slate-400 font-medium">Review corporate secretarial records</div>
-                                        </td>
-                                        <td class="p-3 text-slate-500">Governance</td>
-                                        <td class="p-3 text-slate-500">Annually</td>
-                                        <td class="p-3 font-mono font-bold text-slate-900">2026-11-30</td>
-                                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-600 border border-emerald-100">COMPLIANT</span></td>
-                                        <td class="p-3 text-emerald-600 font-bold">In 5 months</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Right Sidebar -->
-                    <div class="col-span-12 lg:col-span-4 space-y-6">
-                        <!-- Upcoming & Overdue Card -->
-                        <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-                            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                                <h4 class="font-extrabold text-slate-900 text-xs tracking-wider">UPCOMING & OVERDUE</h4>
-                                <a href="#" onclick="event.preventDefault()" class="text-blue-600 text-xs font-bold hover:underline">View All</a>
-                            </div>
-                            <div class="space-y-3 text-xs">
-                                <div class="p-3 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div class="font-extrabold text-slate-900 text-xs">XBRL Filing</div>
-                                        <div class="text-[10px] text-slate-400 font-medium">XBRL Financial Statements</div>
-                                    </div>
-                                    <span class="px-2 py-0.5 bg-amber-50 text-amber-600 text-[9px] font-extrabold rounded border border-amber-100">IN 3 MONTHS</span>
-                                </div>
-                                <div class="p-3 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div class="font-extrabold text-slate-900 text-xs">Annual Return Filing</div>
-                                        <div class="text-[10px] text-slate-400 font-medium">File Annual Return with ACRA</div>
-                                    </div>
-                                    <span class="px-2 py-0.5 bg-amber-50 text-amber-600 text-[9px] font-extrabold rounded border border-amber-100">IN 3 MONTHS</span>
-                                </div>
-                                <div class="p-3 bg-rose-50/30 rounded-2xl border border-rose-100 flex justify-between items-center">
-                                    <div>
-                                        <div class="font-extrabold text-slate-900 text-xs">AGM for FY 2025</div>
-                                        <div class="text-[10px] text-slate-400 font-medium">Conduct Annual General Meeting</div>
-                                    </div>
-                                    <span class="px-2 py-0.5 bg-rose-50 text-rose-600 text-[9px] font-extrabold rounded border border-rose-100">OVERDUE BY 109 DAYS</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Compliance Score Card -->
-                        <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
-                            <h4 class="font-extrabold text-slate-900 text-xs tracking-wider border-b border-slate-100 pb-3">COMPLIANCE SCORE</h4>
-                            <div class="flex flex-col items-center justify-center py-4">
-                                <div class="relative w-32 h-32 flex items-center justify-center">
-                                    <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                                        <path class="text-slate-100" stroke-width="3.5" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                        <path class="text-emerald-500" stroke-dasharray="57, 100" stroke-width="3.5" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                                    </svg>
-                                    <div class="absolute flex flex-col items-center justify-center">
-                                        <span class="text-xl font-extrabold text-slate-900">57%</span>
-                                        <span class="text-[9px] font-extrabold text-slate-400 uppercase">COMPLIANT</span>
-                                    </div>
-                                </div>
-
-                                <div class="flex justify-around w-full text-[10px] font-bold text-slate-500 mt-6 pt-4 border-t border-slate-100">
-                                    <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Compliant: <strong>4 (57%)</strong></div>
-                                    <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Due Soon: <strong>2 (29%)</strong></div>
-                                    <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Overdue: <strong>1 (14%)</strong></div>
-                                </div>
-                            </div>
-                            <div class="p-3 bg-blue-50/60 border border-blue-100 rounded-xl text-[10px] text-blue-900 font-medium text-center">
-                                Keep your compliance up to date to avoid penalties and maintain good standing.
-                            </div>
-                        </div>
+                <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
+                    <h4 class="font-extrabold text-slate-900 text-sm">Compliance Requirements</h4>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border border-slate-100 rounded-2xl overflow-hidden">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-400 font-extrabold uppercase border-b border-slate-200">
+                                    <th class="p-3">REQUIREMENT</th><th class="p-3">CATEGORY</th><th class="p-3">DUE DATE</th><th class="p-3">STATUS</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-800 font-semibold">
+                                ${tot === 0 ? '<tr><td colspan="4" class="p-6 text-center text-slate-400">No statutory compliance requirements scheduled yet.</td></tr>' : _compItems.map(c => `
+                                    <tr><td class="p-3 font-extrabold text-slate-900">${c.name || c.title || 'Filing'}</td><td class="p-3 text-slate-500">${c.cat || c.category || 'Statutory'}</td><td class="p-3 font-mono font-bold">${c.due || c.dueDate || '—'}</td><td class="p-3">${c.status || 'Pending'}</td></tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
+                    `;
+                })()}
             </div>
 
-            <!-- Panel 13: Activities -->
             <div id="cd-panel-activities" class="cd-panel hidden space-y-6">
                 <div class="grid grid-cols-12 gap-6">
                     <!-- Left Column: Activity Timeline -->
@@ -7318,25 +6675,21 @@ function renderProfile(container, initialSubTab = 'overview') {
                     <!-- Right Column: Activity Summary & Filters -->
                     <div class="col-span-12 lg:col-span-4 space-y-6">
                         <!-- Summary Card -->
+                        ${(() => {
+                            const nowMs = Date.now();
+                            const dayMs = 86400000;
+                            const todayCount = _realActivities.filter(a => a.ts && (nowMs - a.ts) < dayMs).length;
+                            const weekCount = _realActivities.filter(a => a.ts && (nowMs - a.ts) < 7 * dayMs).length;
+                            const monthCount = _realActivities.filter(a => a.ts && (nowMs - a.ts) < 30 * dayMs).length;
+                            const uniqueUsers = Array.from(new Set(_realActivities.map(a => a.user).filter(Boolean)));
+                            return `
                         <div class="bg-white border border-slate-100 p-5 rounded-3xl shadow-sm space-y-4 text-xs">
                             <h4 class="font-extrabold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2"><i data-lucide="activity" class="w-4 h-4 text-blue-600"></i> Activity Summary</h4>
                             <div class="space-y-3 font-medium text-slate-700">
-                                <div class="flex justify-between py-1 border-b border-slate-50/50">
-                                    <span>Today</span>
-                                    <span class="font-bold text-slate-900">3</span>
-                                </div>
-                                <div class="flex justify-between py-1 border-b border-slate-50/50">
-                                    <span>This Week</span>
-                                    <span class="font-bold text-slate-900">12</span>
-                                </div>
-                                <div class="flex justify-between py-1 border-b border-slate-50/50">
-                                    <span>This Month</span>
-                                    <span class="font-bold text-slate-900">32</span>
-                                </div>
-                                <div class="flex justify-between py-1 pt-2">
-                                    <span class="font-bold text-slate-800">Total Activities</span>
-                                    <span class="font-black text-slate-900">128</span>
-                                </div>
+                                <div class="flex justify-between py-1 border-b border-slate-50/50"><span>Today</span><span class="font-bold text-slate-900">${todayCount}</span></div>
+                                <div class="flex justify-between py-1 border-b border-slate-50/50"><span>This Week</span><span class="font-bold text-slate-900">${weekCount}</span></div>
+                                <div class="flex justify-between py-1 border-b border-slate-50/50"><span>This Month</span><span class="font-bold text-slate-900">${monthCount}</span></div>
+                                <div class="flex justify-between py-1 pt-2"><span class="font-bold text-slate-800">Total Activities</span><span class="font-black text-slate-900">${_realActivities.length}</span></div>
                             </div>
                         </div>
 
@@ -7348,32 +6701,24 @@ function renderProfile(container, initialSubTab = 'overview') {
                             </div>
                             <div>
                                 <label class="block font-bold text-slate-400 mb-1.5 uppercase text-[9px] tracking-wider">Activity Type</label>
-                                <select id="cd-activity-type-filter" onchange="window.renderCdActivityTimeline()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer">
+                                <select id="cd-activity-type-filter" onchange="window.renderCdActivityTimeline()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-medium focus:outline-none cursor-pointer">
                                     <option value="all">All Types</option>
                                     <option value="Document Uploaded">Document Uploaded</option>
-                                    <option value="Company Profile Updated">Company Profile Updated</option>
-                                    <option value="Document Rejected">Document Rejected</option>
                                     <option value="Document Verified">Document Verified</option>
-                                    <option value="Director Added">Director Added</option>
+                                    <option value="Document Rejected">Document Rejected</option>
+                                    <option value="Onboarding Update">Onboarding Update</option>
                                 </select>
                             </div>
                             <div>
                                 <label class="block font-bold text-slate-400 mb-1.5 uppercase text-[9px] tracking-wider">Performed By</label>
-                                <select id="cd-activity-user-filter" onchange="window.renderCdActivityTimeline()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer">
+                                <select id="cd-activity-user-filter" onchange="window.renderCdActivityTimeline()" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white font-medium focus:outline-none cursor-pointer">
                                     <option value="all">All Users</option>
-                                    <option value="Sarah Lee">Sarah Lee</option>
-                                    <option value="Daniel Wong">Daniel Wong</option>
-                                    <option value="Emily Chen">Emily Chen</option>
+                                    ${uniqueUsers.map(u => `<option value="${u}">${u}</option>`).join('')}
                                 </select>
                             </div>
-                            <div>
-                                <label class="block font-bold text-slate-400 mb-1.5 uppercase text-[9px] tracking-wider">Date Range</label>
-                                <div class="relative">
-                                    <input type="text" id="cd-activity-date-filter" placeholder="01 Jul 2026 - 12 Jul 2026" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                                    <i data-lucide="calendar" class="w-4 h-4 text-slate-400 absolute right-3.5 top-2.5"></i>
-                                </div>
-                            </div>
                         </div>
+                            `;
+                        })()}
                     </div>
                 </div>
             </div>
@@ -7701,10 +7046,10 @@ async function handleAISend(overrideText) {
         const activeCompany = (state.user && state.user.companyName) ||
             (state.requirements && state.requirements.excelData && state.requirements.excelData.companyName) ||
             state.clientAiCompany ||
-            '3B Trading & Consulting Pte. Ltd.';
+            (state.user && state.user.companyName) || 'Client Entity';
         state.clientAiCompany = activeCompany;
 
-        const userEmail = (state.user && state.user.email) ? state.user.email : 'contact@3btradingconsultingpteltd.com';
+        const userEmail = (state.user && state.user.email) ? state.user.email : (state.user && state.user.email) || 'client@smartcosec.com';
 
         let url = '/api/admin/intelligence/ask?q=' + encodeURIComponent(msg) +
             '&threadId=' + encodeURIComponent(state.clientAiThreadId) +
@@ -7947,10 +7292,10 @@ async function finalizeChangeOfAddressFlow() {
         const clientCompany = (state.user && state.user.companyName) ||
             (state.requirements && state.requirements.excelData && state.requirements.excelData.companyName) ||
             state.clientAiCompany ||
-            '3B Trading & Consulting Pte. Ltd.';
+            (state.user && state.user.companyName) || 'Client Entity';
 
         const payload = {
-            userId: (state.user && state.user.email) ? state.user.email : 'contact@3btradingconsultingpteltd.com',
+            userId: (state.user && state.user.email) ? state.user.email : (state.user && state.user.email) || 'client@smartcosec.com',
             companyName: clientCompany,
             newAddress: data.newAddress,
             effectiveDate: data.effectiveDate,
@@ -8916,32 +8261,7 @@ window.updateClientTasksCards = updateClientTasksCards;
 
 function renderDirectorsView(container) {
     const reqData = (state.requirements && state.requirements.excelData) ? state.requirements.excelData : (state.requirements || {});
-    const directors = (reqData.directors && reqData.directors.length > 0) ? reqData.directors : [
-        {
-            name: 'PANDIKADAVIL UNNIKRISHNAN JAYAPRAKASH',
-            type: 'Director',
-            idNumber: 'S27145758',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1965-04-24',
-            appointmentDate: '2013-05-01',
-            email: 'jp@1ge.sg',
-            mobile: '6598177292',
-            address: '37A TOH CRESCENT SINGAPORE 507947',
-            status: 'VERIFIED'
-        },
-        {
-            name: 'PRAKASH SANILA JAYA',
-            type: 'Director',
-            idNumber: 'S7823419A',
-            nationality: 'SINGAPORE CITIZEN',
-            dob: '1978-08-12',
-            appointmentDate: '2018-02-15',
-            email: 'sanila@globalconsul.com',
-            mobile: '6591234567',
-            address: '12 MARINA BOULEVARD SINGAPORE 018982',
-            status: 'VERIFIED'
-        }
-    ];
+    const directors = getRealPortalDirectors(reqData);
 
     container.innerHTML = `
         <div class="space-y-6">
@@ -9018,7 +8338,7 @@ window.fetchClientDocuments = async function() {
     try {
         const companyParam = encodeURIComponent(state.user.companyName || '');
         const clientIdParam = encodeURIComponent(state.user.id);
-        const res = await fetch(`/api/documents?clientId=${clientIdParam}&companyName=${companyParam}`);
+        const res = await fetch(`/api/documents?clientId=${clientIdParam}`);
         if (res.ok) {
             const docsList = await res.json();
             if (Array.isArray(docsList)) {
@@ -15721,7 +15041,7 @@ window.renderComplianceCalendar = renderComplianceCalendar;
 function renderClientSettings(container) {
     const user = (state && state.user) ? state.user : {};
     const authObj = JSON.parse(localStorage.getItem('client_auth') || '{}');
-    const name = user.name || authObj.name || ((user.firstName || '') + ' ' + (user.lastName || '')).trim() || '3B Trading & Consulting User';
+    const name = user.name || authObj.name || ((user.firstName || '') + ' ' + (user.lastName || '')).trim() || 'Client User';
     const email = user.email || authObj.email || 'client@globalisor.com';
 
     container.innerHTML = `
