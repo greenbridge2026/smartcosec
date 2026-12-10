@@ -8,7 +8,14 @@
             init = init ? Object.assign({}, init) : {};
             var headers = new Headers(init.headers || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined) || {});
             try {
-                var auth = JSON.parse(localStorage.getItem('admin_auth') || localStorage.getItem('staff_auth') || '{}');
+                var auth = JSON.parse(
+                    localStorage.getItem('admin_auth') ||
+                    localStorage.getItem('staff_auth') ||
+                    localStorage.getItem('client_auth') ||
+                    localStorage.getItem('superadmin_auth') ||
+                    localStorage.getItem('globalisor_user') ||
+                    '{}'
+                );
                 var token = auth.token || localStorage.getItem('token');
                 if (token && token !== 'mock-admin-token' && token !== 'mock-staff-token' && !headers.has('Authorization')) {
                     headers.set('Authorization', 'Bearer ' + token);

@@ -76,7 +76,7 @@ Error generating stack: `+e.message+`
       try{
         let res=await fetch('/api/name-check',{
           method:'POST',
-          headers:{'Content-Type':'application/json'},
+          headers:{'Content-Type':'application/json','X-Tenant-ID':'globalisor','X-API-Key':'sc_live_globalisor_9f8a7b6c5d4e3f2a1b0c'},
           body:JSON.stringify({name:val,suffix:l})
         });
         if(res.ok){
@@ -104,7 +104,7 @@ Error generating stack: `+e.message+`
       try{
         let res=await fetch('/api/name-check',{
           method:'POST',
-          headers:{'Content-Type':'application/json'},
+          headers:{'Content-Type':'application/json','X-Tenant-ID':'globalisor','X-API-Key':'sc_live_globalisor_9f8a7b6c5d4e3f2a1b0c'},
           body:JSON.stringify({name:val,suffix:l})
         });
         if(res.ok){
@@ -131,7 +131,7 @@ Error generating stack: `+e.message+`
       try{
         let res=await fetch('/api/name-check',{
           method:'POST',
-          headers:{'Content-Type':'application/json'},
+          headers:{'Content-Type':'application/json','X-Tenant-ID':'globalisor','X-API-Key':'sc_live_globalisor_9f8a7b6c5d4e3f2a1b0c'},
           body:JSON.stringify({name:val,suffix:l})
         });
         if(res.ok){
@@ -415,7 +415,11 @@ function qt(){let[e,t]=(0,_.useState)(`welcome`),[n,r]=(0,_.useState)(`directors
         };
         fetch('/api/requirements/public/submit',{
             method:'POST',
-            headers:{'Content-Type':'application/json'},
+            headers:{
+                'Content-Type':'application/json',
+                'X-Tenant-ID':'globalisor',
+                'X-API-Key':'sc_live_globalisor_9f8a7b6c5d4e3f2a1b0c'
+            },
             body:JSON.stringify(payload)
         }).then(res=>{
             if(!res.ok) throw new Error('Submission failed (Status '+res.status+')');
