@@ -124,34 +124,18 @@
                         errorMsg.classList.remove('hidden');
                     }
                 } else {
-                    if (tryLocalStaffLogin(email, password)) {
-                        window.location.href = '/staff/dashboard.html';
-                    } else {
-                        // FORGIVING MOCK LOGIN: If backend auth fails and local auth fails, 
-                        // let them in using their email prefix as their name for testing purposes.
-                        const nameParts = email.split('@')[0].split('.');
-                        const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ') || 'Staff Member';
-                        const id = 'staff-' + email.split('@')[0].replace('.', '-');
-                        localStorage.setItem('current_portal', 'staff');
-                        localStorage.removeItem('admin_auth');
-                        localStorage.setItem('staff_auth', JSON.stringify({ id: id, role: 'staff', email: email, name: name }));
-                        window.location.href = '/staff/dashboard.html';
-                    }
+                    let msg = 'Invalid email or password.';
+                    try {
+                        const errData = await response.json();
+                        if (errData && errData.message) msg = errData.message;
+                    } catch (_) {}
+                    errorMsg.innerText = msg;
+                    errorMsg.classList.remove('hidden');
                 }
             } catch (err) {
                 console.error(err);
-                if (tryLocalStaffLogin(email, password)) {
-                    window.location.href = '/staff/dashboard.html';
-                } else {
-                    // FORGIVING MOCK LOGIN
-                    const nameParts = email.split('@')[0].split('.');
-                    const name = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ') || 'Staff Member';
-                    const id = 'staff-' + email.split('@')[0].replace('.', '-');
-                    localStorage.setItem('current_portal', 'staff');
-                    localStorage.removeItem('admin_auth');
-                    localStorage.setItem('staff_auth', JSON.stringify({ id: id, role: 'staff', email: email, name: name }));
-                    window.location.href = '/staff/dashboard.html';
-                }
+                errorMsg.innerText = 'Unable to connect to authentication server. Please try again.';
+                errorMsg.classList.remove('hidden');
             }
         });
 
