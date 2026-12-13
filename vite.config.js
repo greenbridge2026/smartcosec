@@ -60,6 +60,8 @@ export default defineConfig(({ mode }) => {
           adminBlogs: resolve(__dirname, 'admin/blogs.html'),
           adminCompliance: resolve(__dirname, 'admin/compliance.html'),
           adminTasks: resolve(__dirname, 'admin/tasks.html'),
+          adminInvoices: resolve(__dirname, 'admin/invoices.html'),
+        adminMailbox: resolve(__dirname, 'admin/mailbox.html'),
           adminContent: resolve(__dirname, 'admin/content.html'),
           adminCountries: resolve(__dirname, 'admin/countries.html'),
           adminKyc: resolve(__dirname, 'admin/kyc.html'),

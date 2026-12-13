@@ -526,6 +526,17 @@ function switchTab(tab) {
         case 'compliance': title.innerText = 'Statutory Compliance Calendar'; renderComplianceCalendar(view); break;
         case 'messages': title.innerText = 'Messages & Chat'; window.location.href = 'messages.html'; break;
         case 'documents': title.innerText = 'Company Documents'; renderDocuments(view); break;
+        case 'mailbox':
+            title.innerText = 'Digital Mail Box';
+            view.innerHTML = '<div id="client-mailbox-root"></div>';
+            if (typeof window.initMailBoxModule === 'function') {
+                const mbRoot = document.getElementById('client-mailbox-root');
+                const cid = (state.user && state.user.id) || (state.client && state.client.id) || '';
+                const cemail = (state.user && state.user.email) || (state.client && state.client.email) || '';
+                const cname = (state.reqData && state.reqData.companyName) || (state.user && state.user.companyName) || state.companyName || '';
+                window.initMailBoxModule(mbRoot, { mode: 'client', clientId: cid, clientEmail: cemail, companyName: cname });
+            }
+            break;
         case 'directors': title.innerText = 'Directors & Shareholders Particulars'; renderDirectorsView(view); break;
         case 'tasks': title.innerText = 'Tasks & Requests Hub'; renderTasksClientView(view); break;
         case 'billing':

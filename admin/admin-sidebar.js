@@ -229,6 +229,10 @@ function updateActiveSidebarItem(url) {
             activeSubId = 'sub-operations';
         } else if (path.includes('tasks.html')) {
             activeId = 'nav-tasks';
+        } else if (path.includes('invoices.html')) {
+            activeId = 'nav-invoices';
+        } else if (path.includes('mailbox.html')) {
+            activeId = 'nav-mailbox';
         } else if (path.includes('messages.html')) {
             activeId = 'nav-messages';
         } else if (path.includes('content.html')) {
@@ -1115,6 +1119,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 <a href="tasks.html" class="direct-link-btn" id="nav-tasks" data-tooltip="Tasks & Requests">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
                     <span>Tasks</span>
+                </a>
+
+                <!-- Invoicing & Payment Tracker (Direct Link) -->
+                <a href="invoices.html" class="direct-link-btn" id="nav-invoices" data-tooltip="Invoices & Payment Links">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                    <span>Invoices</span>
+                </a>
+
+                <!-- Digital Mail Box (Direct Link) -->
+                <a href="mailbox.html" class="direct-link-btn" id="nav-mailbox" data-tooltip="Digital Mail Box">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                    <span>Mail Box</span>
                 </a>
                 
                 <div class="h-[1px] bg-slate-200/60 my-1 shrink-0"></div>

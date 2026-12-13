@@ -13,6 +13,8 @@
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
     <script src="/messages-enhancements.js"></script>
     <script src="/payment-gate.js"></script>
+    <script src="/invoicing-ui.js"></script>
+    <script src="/mailbox-ui.js"></script>
     <script src="/doc-drafting.js"></script>
     <script src="/staff-sticky-notes.js" onerror="this.onerror=null;this.src='/staff/staff-sticky-notes.js'"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -967,6 +969,26 @@
                 <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
             </svg>
             <span>⚡ Tasks</span>
+        </button>
+
+        <!-- Invoices (Direct Link) -->
+        <button onclick="switchTab('invoices')" class="direct-link-btn" id="btn-invoices" title="Invoices" data-tooltip="Invoices">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+                <rect width="20" height="14" x="2" y="5" rx="2" />
+                <line x1="2" x2="22" y1="10" y2="10" />
+            </svg>
+            <span>Invoices</span>
+        </button>
+
+        <!-- Mail Box (Direct Link) -->
+        <button onclick="switchTab('mailbox')" class="direct-link-btn" id="btn-mailbox" title="Mail Box" data-tooltip="Mail Box">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+            <span>Mail Box</span>
         </button>
 
         <div class="h-[1px] bg-slate-200/60 my-1 shrink-0"></div>
@@ -2334,6 +2356,14 @@
             </div>
         </div>
 
+
+        <div id="view-mailbox" class="hidden space-y-6 font-outfit">
+            <div id="staff-mailbox-root"></div>
+        </div>
+
+        <div id="view-invoices" class="hidden space-y-6 font-outfit">
+            <div id="staff-invoices-root"></div>
+        </div>
 
         <div id="view-tasks" class="hidden space-y-8 font-outfit">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -5123,6 +5153,28 @@
                                                             if (tab === 'onboarding') fetchAndRenderStaffOnboarding();
                                                             if (tab === 'vault') fetchStaffVaultDocuments();
                                                             if (tab === 'tasks') renderTasks();
+                                                            if (tab === 'invoices' && typeof window.initInvoicingModule === 'function') {
+                                                                const invRoot = document.getElementById('staff-invoices-root');
+                                                                if (invRoot) {
+                                                                    let staffName = 'Staff';
+                                                                    try {
+                                                                        const sa = JSON.parse(localStorage.getItem('staff_auth') || '{}');
+                                                                        staffName = sa.name || sa.email || 'Staff';
+                                                                    } catch (e) {}
+                                                                    window.initInvoicingModule(invRoot, { createdBy: staffName });
+                                                                }
+                                                            }
+                                                            if (tab === 'mailbox' && typeof window.initMailBoxModule === 'function') {
+                                                                const mbRoot = document.getElementById('staff-mailbox-root');
+                                                                if (mbRoot) {
+                                                                    let staffName = 'Staff';
+                                                                    try {
+                                                                        const sa = JSON.parse(localStorage.getItem('staff_auth') || '{}');
+                                                                        staffName = sa.name || sa.email || 'Staff';
+                                                                    } catch (e) {}
+                                                                    window.initMailBoxModule(mbRoot, { mode: 'admin', uploadedBy: staffName });
+                                                                }
+                                                            }
                                                             if (tab === 'guidance') renderGuidance();
                                                             if (tab === 'applications') renderApplications();
                                                             if (tab === 'messages') renderMessages();
