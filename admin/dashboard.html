@@ -279,6 +279,32 @@
             </div>
         </div>
 
+        <!-- Invoicing & Outstanding Payment Summary -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" id="dashboard-invoice-kpis">
+            <div onclick="window.location.href='invoices.html?status=UNPAID'" class="bg-white/90 border border-amber-200/80 rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all">
+                <div class="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Outstanding Payment</div>
+                <div class="text-xl font-extrabold text-amber-700 mt-1" id="stat-inv-outstanding">SGD 0.00</div>
+                <div class="text-[11px] text-amber-700/80 font-semibold mt-0.5" id="stat-inv-unpaid-sub">0 unpaid invoices</div>
+            </div>
+            <div onclick="window.location.href='invoices.html?status=OVERDUE'" class="bg-white/90 border border-rose-200/80 rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all">
+                <div class="text-[10px] font-bold text-rose-600 uppercase tracking-wider">Overdue Invoices</div>
+                <div class="text-xl font-extrabold text-rose-700 mt-1" id="stat-inv-overdue">0</div>
+                <div class="text-[11px] text-rose-600/80 font-semibold mt-0.5" id="stat-inv-overdue-sub">Past due date</div>
+            </div>
+            <div onclick="window.location.href='invoices.html?status=PAID'" class="bg-white/90 border border-emerald-200/80 rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all">
+                <div class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Collected Payments</div>
+                <div class="text-xl font-extrabold text-emerald-700 mt-1" id="stat-inv-collected">SGD 0.00</div>
+                <div class="text-[11px] text-emerald-700/80 font-semibold mt-0.5" id="stat-inv-paid-sub">0 paid invoices</div>
+            </div>
+            <div onclick="window.location.href='invoices.html'" class="bg-white/90 border border-slate-200 rounded-2xl p-4 cursor-pointer hover:shadow-md transition-all flex flex-col justify-between">
+                <div>
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Invoices</div>
+                    <div class="text-xl font-extrabold text-slate-900 mt-1" id="stat-inv-total">0</div>
+                </div>
+                <div class="text-[11px] text-blue-600 font-bold mt-0.5">Open Invoicing &rarr;</div>
+            </div>
+        </div>
+
         <div id="module-content">
             <div id="dashboard-home-view">
                 <div class="draggable-container" id="main-dashboard-grid">
@@ -1885,7 +1911,30 @@
             });
         }
 
+        async function fetchInvoiceDashboardSummary() {
+            try {
+                const res = await fetch('/api/invoices');
+                if (!res.ok) return;
+                const data = await res.json();
+                const s = data.summary || {};
+                const fmt = (amt) => 'SGD ' + Number(amt || 0).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const outEl = document.getElementById('stat-inv-outstanding');
+                const unpSubEl = document.getElementById('stat-inv-unpaid-sub');
+                const ovdEl = document.getElementById('stat-inv-overdue');
+                const colEl = document.getElementById('stat-inv-collected');
+                const paidSubEl = document.getElementById('stat-inv-paid-sub');
+                const totEl = document.getElementById('stat-inv-total');
+                if (outEl) outEl.textContent = fmt(s.unpaidAmount);
+                if (unpSubEl) unpSubEl.textContent = `${s.unpaidCount || 0} unpaid invoice${(s.unpaidCount || 0) === 1 ? '' : 's'}`;
+                if (ovdEl) ovdEl.textContent = String(s.overdueCount || 0);
+                if (colEl) colEl.textContent = fmt(s.paidAmount);
+                if (paidSubEl) paidSubEl.textContent = `${s.paidCount || 0} paid invoice${(s.paidCount || 0) === 1 ? '' : 's'}`;
+                if (totEl) totEl.textContent = String(s.totalCount || 0);
+            } catch (e) {}
+        }
+
         async function fetchDashboard(page = clientCurrentPage, size = clientPageSize) {
+            fetchInvoiceDashboardSummary();
             console.log('fetchDashboard triggered with page:', page, 'size:', size);
             clientCurrentPage = page;
             clientPageSize = size;

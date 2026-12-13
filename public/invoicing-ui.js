@@ -30,7 +30,7 @@
             summary: { totalCount: 0, paidCount: 0, unpaidCount: 0, overdueCount: 0, paidAmount: 0, unpaidAmount: 0 },
             paymentConfig: { provider: 'WISE', paymentHandleUrl: '', payNowUen: '', currency: 'SGD' },
             clients: [],
-            statusFilter: 'ALL',
+            statusFilter: (new URLSearchParams(window.location.search).get('status') || 'ALL').toUpperCase(),
             searchQuery: '',
             loading: true,
             modalOpen: false,
