@@ -14,6 +14,7 @@
     <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
     <script src="/payment-gate.js"></script>
     <script src="/doc-drafting.js"></script>
+    <script src="/aml-report-ui.js"></script>
     <script>if (typeof lucide === 'undefined') { document.write('<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"><\/script>'); }</script>
     <script>
         // Authentication Check
@@ -2079,6 +2080,9 @@
                             </div>
                             <div class="flex items-center gap-2">
                                 <span id="app-aml-latency" class="text-[11px] font-mono text-slate-400"></span>
+                                <button type="button" id="btn-view-app-aml-report" onclick="openCurrentApplicationAmlReport()" class="hidden px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold shadow-xs transition-all cursor-pointer">
+                                    View AML Report
+                                </button>
                                 <button type="button" id="btn-run-app-aml" onclick="runApplicationAmlScreen()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer">
                                     ${getModalSvg("shield-check", "w-3.5 h-3.5")}
                                     <span>Run AML Check</span>
@@ -2653,6 +2657,14 @@
 
                 // Render Screened Parties Breakdown
                 const parties = data.parties || [];
+                window.__lastAdminAmlParties = parties;
+                window.__lastAdminAmlMeta = {
+                    companyName: (typeof currentApp !== 'undefined' && currentApp && (currentApp.companyName || (currentApp.data && currentApp.data.companyName))) || 'Globalisor Entity',
+                    appRef: (typeof currentApp !== 'undefined' && currentApp && currentApp.applicationReferenceNo) || currentAppId || 'CASE',
+                    screenedBy: (() => { try { const a = JSON.parse(localStorage.getItem('admin_auth') || '{}'); return a.name || a.email || 'Admin'; } catch (e) { return 'Admin'; } })()
+                };
+                const viewRptBtn = document.getElementById('btn-view-app-aml-report');
+                if (viewRptBtn && parties.length > 0) viewRptBtn.classList.remove('hidden');
                 if (partiesGrid) {
                     if (parties.length === 0) {
                         partiesGrid.innerHTML = `<p class="text-xs text-slate-400 italic">No party details extracted.</p>`;
@@ -2707,6 +2719,17 @@
                     try { lucide.createIcons(); } catch (e) { }
                 }
             }
+        };
+
+        window.openCurrentApplicationAmlReport = function() {
+            if (typeof window.openAmlReportPreviewModal !== 'function') return;
+            const meta = window.__lastAdminAmlMeta || {};
+            window.openAmlReportPreviewModal({
+                parties: window.__lastAdminAmlParties || [],
+                companyName: meta.companyName || 'Globalisor Entity',
+                appRef: meta.appRef || currentAppId || 'CASE',
+                screenedBy: meta.screenedBy || 'Admin'
+            });
         };
 
         document.addEventListener('DOMContentLoaded', () => {

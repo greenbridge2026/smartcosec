@@ -16,6 +16,7 @@
     <script src="/invoicing-ui.js"></script>
     <script src="/mailbox-ui.js"></script>
     <script src="/doc-drafting.js"></script>
+    <script src="/aml-report-ui.js"></script>
     <script src="/staff-sticky-notes.js" onerror="this.onerror=null;this.src='/staff/staff-sticky-notes.js'"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -8231,6 +8232,10 @@
 
                                                                 // Render Screened Parties Breakdown
                                                                 const parties = data.parties || [];
+                                                                window.__lastStaffAmlParties = parties;
+                                                                if (indicator && parties.length > 0) {
+                                                                    indicator.innerHTML += `<button type="button" onclick="if(window.openAmlReportPreviewModal) window.openAmlReportPreviewModal({ parties: window.__lastStaffAmlParties || [], companyName: (window.__lastStaffAmlCompany || 'Globalisor Entity'), appRef: (window.__lastStaffAmlRef || 'CASE'), screenedBy: (typeof CURRENT_STAFF_NAME !== 'undefined' && CURRENT_STAFF_NAME) ? CURRENT_STAFF_NAME : 'Staff' })" class="ml-auto px-3 py-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer">View AML Report</button>`;
+                                                                }
                                                                 if (partiesGrid) {
                                                                     if (parties.length === 0) {
                                                                         partiesGrid.innerHTML = `<p class="text-xs text-slate-400 italic">No party details extracted.</p>`;
