@@ -69,6 +69,28 @@
         let isEditing = false;
         let selectedIds = new Set();
         let manualSelection = false;
+        let staffList = [];
+        let ndState = { staffId: '', name: '', idNumber: '', nationality: 'SINGAPOREAN', residentialAddress: '', email: '', phone: '' };
+        let ndSaving = false;
+
+        async function loadNomineeDirectorAndStaff() {
+            try {
+                const [ndRes, stRes] = await Promise.all([
+                    fetch(`/api/admin/applications/${appId}/nominee-director`, { headers }),
+                    fetch(`/api/staff`, { headers })
+                ]);
+                if (ndRes.ok) {
+                    const nd = await ndRes.json();
+                    if (nd && typeof nd === 'object') {
+                        ndState = Object.assign({}, ndState, nd);
+                    }
+                }
+                if (stRes.ok) {
+                    const st = await stRes.json();
+                    staffList = Array.isArray(st) ? st : (st.staff || st.users || []);
+                }
+            } catch (e) {}
+        }
 
         function syncSelectionFromDocs() {
             const draftDocs = docs.filter(d => d.status === 'DRAFT');
@@ -139,6 +161,35 @@
                         </div>
                     </div>
 
+                    <div class="px-6 py-3 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-end gap-2 shrink-0">
+                        <div class="min-w-[180px] flex-1">
+                            <label class="block text-[10px] font-bold text-amber-800 uppercase tracking-wider mb-1">Globalisor Nominee Director (ND)</label>
+                            <select id="dd-nd-staff-sel" class="w-full px-2.5 py-1.5 bg-white border border-amber-200 rounded-lg text-xs font-semibold text-slate-800">
+                                <option value="">-- Select Staff / Custom ND --</option>
+                                ${staffList.map(s => {
+                                    const sName = `${s.firstName || ''} ${s.lastName || ''}`.trim() || s.name || s.email || '';
+                                    const sid = s.id || s.staffId || '';
+                                    return `<option value="${esc(sid)}" ${ndState.staffId === sid ? 'selected' : ''}>${esc(sName)}${s.email ? ` (${esc(s.email)})` : ''}</option>`;
+                                }).join('')}
+                            </select>
+                        </div>
+                        <div class="w-40">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ND Name</label>
+                            <input type="text" id="dd-nd-name" value="${esc(ndState.name)}" placeholder="Full Name" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800">
+                        </div>
+                        <div class="w-32">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">NRIC / ID</label>
+                            <input type="text" id="dd-nd-id" value="${esc(ndState.idNumber)}" placeholder="S1234567A" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800">
+                        </div>
+                        <div class="w-40">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">ND Email</label>
+                            <input type="text" id="dd-nd-email" value="${esc(ndState.email)}" placeholder="nd@globalisor.com" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800">
+                        </div>
+                        <button type="button" id="dd-nd-save-btn" ${ndSaving ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer">
+                            ${ndSaving ? 'Saving...' : 'Save ND'}
+                        </button>
+                    </div>
+
                     <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
                         <div class="md:col-span-4 border-r border-slate-200 overflow-y-auto bg-slate-50 p-3 space-y-2">
                             ${draftCount > 0 ? `
@@ -190,6 +241,9 @@
                                                 Download .docx
                                             </a>
                                         ` : ''}
+                                        <a href="/api/draft-documents/${activeDoc.id}/download-pdf" target="_blank" class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer">
+                                            Download .pdf
+                                        </a>
                                         ${activeDoc.status === 'DRAFT' ? `
                                             <button type="button" id="dd-toggle-edit" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
                                                 ${isEditing ? 'Back to Preview' : 'Edit Draft'}
@@ -336,9 +390,57 @@
                 const previewHost = hostEl.querySelector('#dd-preview-host');
                 renderDocxIntoContainer(previewHost, activeDoc.docxBase64, activeDoc.htmlContent);
             }
+
+            const ndStaffSel = hostEl.querySelector('#dd-nd-staff-sel');
+            const ndNameInp = hostEl.querySelector('#dd-nd-name');
+            const ndIdInp = hostEl.querySelector('#dd-nd-id');
+            const ndEmailInp = hostEl.querySelector('#dd-nd-email');
+            const ndSaveBtn = hostEl.querySelector('#dd-nd-save-btn');
+            if (ndStaffSel) {
+                ndStaffSel.onchange = () => {
+                    const sid = ndStaffSel.value;
+                    ndState.staffId = sid;
+                    const found = staffList.find(s => (s.id || s.staffId) === sid);
+                    if (found) {
+                        ndState.name = `${found.firstName || ''} ${found.lastName || ''}`.trim() || found.name || '';
+                        ndState.email = found.email || '';
+                        ndState.phone = found.phone || '';
+                        ndState.idNumber = found.nric || found.idNumber || ndState.idNumber || '';
+                    }
+                    render();
+                };
+            }
+            if (ndNameInp) ndNameInp.oninput = () => { ndState.name = ndNameInp.value; };
+            if (ndIdInp) ndIdInp.oninput = () => { ndState.idNumber = ndIdInp.value; };
+            if (ndEmailInp) ndEmailInp.oninput = () => { ndState.email = ndEmailInp.value; };
+            if (ndSaveBtn) {
+                ndSaveBtn.onclick = async () => {
+                    ndSaving = true;
+                    render();
+                    try {
+                        const r = await fetch(`/api/admin/applications/${appId}/nominee-director`, {
+                            method: 'POST',
+                            headers,
+                            body: JSON.stringify(ndState)
+                        });
+                        if (r.ok) {
+                            const out = await r.json();
+                            if (out.nomineeDirector) ndState = out.nomineeDirector;
+                            alert('Nominee Director saved! Click "Regenerate Drafts" to apply to ND documents.');
+                        } else {
+                            alert('Failed to save Nominee Director.');
+                        }
+                    } catch (e) {
+                        alert('Network error saving Nominee Director.');
+                    } finally {
+                        ndSaving = false;
+                        render();
+                    }
+                };
+            }
         }
 
-        await loadDocs();
+        await Promise.all([loadDocs(), loadNomineeDirectorAndStaff()]);
         render();
     }
 

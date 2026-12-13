@@ -8671,7 +8671,7 @@
                                                                 ? d.shareholderKycRecords
                                                                 : (Array.isArray(d.shareholders) ? d.shareholders : []);
                                                             const shareCap = d.shareCapital || {};
-                                                            const fyeVal = d.fye || d.financialYearEnd || (d.fyeMonth && d.fyeDay ? `${d.fyeDay} ${d.fyeMonth}` : '');
+                                                            const fyeVal = d.fye || (d.declaration && (d.declaration.fye || d.declaration.fyeDate)) || d.financialYearEnd || d.fyeDate || (d.fyeMonth && d.fyeDay ? `${d.fyeDay} ${d.fyeMonth}` : '');
                                                             const partyById = new Map();
                                                             dirRecords.forEach(x => { if (x && x.id) partyById.set(x.id, x); });
                                                             shRecords.forEach(x => {
@@ -8854,7 +8854,7 @@
                                         ${needNomineeDirector ? "Service Requested" : "Self-Provided"}
                                     </div>
                                     <div class="text-[11px] text-slate-500 mt-1 font-medium leading-tight">
-                                        ${needNomineeDirector ? "Globalisor Resident Nominee Director needed" : "Meets SG Companies Act local director requirement"}
+                                        ${needNomineeDirector ? (d.nomineeDirector && d.nomineeDirector.name ? `Assigned ND: <strong>${escapeHtml(d.nomineeDirector.name)}</strong>${d.nomineeDirector.idNumber ? ` (${escapeHtml(d.nomineeDirector.idNumber)})` : ''}` : "Globalisor Resident Nominee Director needed — select in Draft Documents") : "Meets SG Companies Act local director requirement"}
                                     </div>
                                 </div>
                             </div>
