@@ -47,20 +47,23 @@
                     const key = `${pIdx}:${mIdx}`;
                     const defaultRes = sr.sanction ? 'POSITIVE' : (sr.pep ? 'POSSIBLE' : 'FALSE');
                     if (!resolutions[key]) resolutions[key] = defaultRes;
-                    const scoreRaw = m.confidence != null ? (Number(m.confidence) > 1 ? Number(m.confidence) / 100 : Number(m.confidence)) : (sr.highestConfidence ? sr.highestConfidence / 100 : 0.85);
-                    const cat = m.category || (sr.sanction ? 'Sanction' : (sr.pep ? 'Pep-class-1' : 'Warning'));
-                    const isPep = String(cat).toLowerCase().includes('pep') || Boolean(sr.pep);
-                    const isSanc = String(cat).toLowerCase().includes('sanction') || Boolean(sr.sanction);
+                    const rawConf = m.confidenceScore != null ? m.confidenceScore : (m.confidence != null ? m.confidence : (sr.highestConfidence || 85));
+                    const scoreRaw = Number(rawConf) > 1 ? Number(rawConf) / 100 : Number(rawConf);
+                    const cat = m.category || m.source || (sr.sanction ? 'Sanction' : (sr.pep ? 'Pep-class-1' : 'Warning'));
+                    const isPep = String(cat).toLowerCase().includes('pep') || String(m.entityType || '').toLowerCase().includes('pep') || Boolean(sr.pep);
+                    const isSanc = String(cat).toLowerCase().includes('sanction') || String(cat).toLowerCase().includes('ofac') || String(cat).toLowerCase().includes('law_enforcement') || Boolean(sr.sanction);
+                    const progStr = Array.isArray(m.programs) && m.programs.length > 0 ? m.programs.join(', ') : '';
+                    const detailText = [progStr, m.remarks].filter(Boolean).join(' — ');
                     rows.push({
                         key,
                         rowNo: rows.length + 1,
                         screenedFor: p.name || sr.screenedName || 'Officer',
-                        matchedName: m.matchedName || m.name || p.name || 'Match',
+                        matchedName: m.primaryName || m.matchedValue || m.matchedName || m.name || p.name || 'Match',
                         score: scoreRaw.toFixed(2),
                         matchedCategory: cat,
                         entityType: m.entityType || 'INDIVIDUAL',
                         source: m.source || m.listName || 'MAS / UN / OFAC / OpenSanctions',
-                        details: m.details || m.program || '',
+                        details: detailText,
                         pep: isPep ? 'Yes' : 'No',
                         sanctions: isSanc ? 'Yes' : 'No',
                         others: (!isPep && !isSanc) ? 'Yes' : 'No',
