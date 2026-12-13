@@ -3,9 +3,40 @@
     if (window.__tenantFetchPatched) return;
     window.__tenantFetchPatched = true;
     const origFetch = window.fetch.bind(window);
+    function handleUnauthorizedLogout(url) {
+        if (window.__handling401Logout) return;
+        const path = (window.location && window.location.pathname) || '';
+        if (
+            url.includes('/api/auth/') ||
+            url.includes('/login') ||
+            url.includes('/signin') ||
+            path === '/admin' || path === '/admin/' || path === '/admin/index.html' ||
+            path === '/staff' || path === '/staff/' || path === '/staff/index.html' ||
+            path === '/login.html' || path === '/signin.html' || path === '/auth.html'
+        ) {
+            return;
+        }
+        window.__handling401Logout = true;
+        try {
+            localStorage.removeItem('token');
+            if (path.startsWith('/staff')) {
+                localStorage.removeItem('staff_auth');
+                window.location.href = '/staff/index.html';
+                return;
+            }
+            if (path.startsWith('/client')) {
+                localStorage.removeItem('client_auth');
+                window.location.href = '/login.html';
+                return;
+            }
+            localStorage.removeItem('admin_auth');
+            window.location.href = '/admin/index.html';
+        } catch (e) {}
+    }
     window.fetch = function (input, init) {
         const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        if (url.startsWith('/api/') || url.includes('/api/')) {
+        const isApi = url.startsWith('/api/') || url.includes('/api/');
+        if (isApi) {
             init = init ? { ...init } : {};
             const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined) || {});
             try {
@@ -20,7 +51,12 @@
             } catch (e) {}
             init.headers = headers;
         }
-        return origFetch(input, init);
+        return origFetch(input, init).then((res) => {
+            if (isApi && res && res.status === 401) {
+                handleUnauthorizedLogout(url);
+            }
+            return res;
+        });
     };
 })();
 
