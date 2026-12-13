@@ -2075,7 +2075,7 @@
                                 </div>
                                 <div>
                                     <h4 class="text-sm font-bold text-slate-900">Real-Time AML, PEP &amp; Sanctions Screening</h4>
-                                    <p class="text-[11px] text-slate-400">Screens Applicant, Directors, and Shareholders against MAS, UN &amp; OFAC watchlists</p>
+                                    <p class="text-[11px] text-slate-400">Screens Directors and Shareholders against MAS, UN &amp; OFAC watchlists</p>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
@@ -2464,7 +2464,7 @@
             }
         };
 
-        function renderAmlPartyCardHtml(p) {
+        function renderAmlPartyCardHtml(p, partyIdx) {
             const sr = p.screeningResult || {};
             const pHit = sr.matchFound;
             const pPep = sr.pep;
@@ -2484,11 +2484,14 @@
                 statusLabel = `Foreign PEP (${sr.highestConfidence}%)`;
             }
 
+            const matchCount = (sr.matches && sr.matches.length) || 0;
+            const clickAttr = typeof partyIdx === 'number' ? `onclick="openCurrentApplicationAmlReport(${partyIdx})"` : '';
+
             return `
-                <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                <div ${clickAttr} class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-1.5 ${typeof partyIdx === 'number' ? 'cursor-pointer hover:border-blue-400 hover:shadow-sm transition-all' : ''}">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
-                            <span class="text-xs font-bold text-slate-900">${safePartyName}</span>
+                            <span class="text-xs font-bold text-slate-900 hover:text-blue-700">${safePartyName}</span>
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">${safeRole}</span>
                         </div>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${badgeColor}">${statusLabel}</span>
@@ -2501,8 +2504,9 @@
                         <div class="p-2 bg-slate-50 rounded-lg border border-slate-200/60 text-[10px] text-slate-600 mt-1 space-y-0.5">
                             <div><strong>Match:</strong> ${escapeHtml(sr.matches[0].primaryName)} (${escapeHtml(sr.matches[0].source)} • ${escapeHtml(sr.matches[0].recordId)})</div>
                             <div class="text-slate-400 truncate">${escapeHtml(sr.matches[0].remarks || '')}</div>
+                            <div class="text-blue-600 font-bold pt-0.5">Click to view all ${matchCount} match${matchCount === 1 ? '' : 'es'} &amp; details &rarr;</div>
                         </div>
-                    ` : ''}
+                    ` : (typeof partyIdx === 'number' ? `<div class="text-[10px] text-blue-600 font-semibold pt-0.5">Click to view screening report &rarr;</div>` : '')}
                 </div>
             `;
         }
@@ -2669,7 +2673,7 @@
                     if (parties.length === 0) {
                         partiesGrid.innerHTML = `<p class="text-xs text-slate-400 italic">No party details extracted.</p>`;
                     } else {
-                        partiesGrid.innerHTML = parties.map(p => renderAmlPartyCardHtml(p)).join('');
+                        partiesGrid.innerHTML = parties.map((p, idx) => renderAmlPartyCardHtml(p, idx)).join('');
                     }
                 }
 
@@ -2721,11 +2725,12 @@
             }
         };
 
-        window.openCurrentApplicationAmlReport = function() {
+        window.openCurrentApplicationAmlReport = function(partyIdx) {
             if (typeof window.openAmlReportPreviewModal !== 'function') return;
             const meta = window.__lastAdminAmlMeta || {};
             window.openAmlReportPreviewModal({
                 parties: window.__lastAdminAmlParties || [],
+                selectedPartyIdx: typeof partyIdx === 'number' ? partyIdx : -1,
                 companyName: meta.companyName || 'Globalisor Entity',
                 appRef: meta.appRef || new URLSearchParams(window.location.search).get('id') || 'CASE',
                 screenedBy: meta.screenedBy || 'Admin'

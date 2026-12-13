@@ -32,7 +32,7 @@
         const appRef = ctx.appRef || ('CASE-' + Date.now());
         const screenedBy = ctx.screenedBy || 'Compliance Officer';
 
-        let selectedPartyIdx = -1; // -1 = All Parties, >=0 = specific party
+        let selectedPartyIdx = typeof ctx.selectedPartyIdx === 'number' ? ctx.selectedPartyIdx : -1; // -1 = All Parties, >=0 = specific party
         // Store manual resolutions keyed by "partyIdx:matchIdx"
         const resolutions = {};
 
@@ -53,7 +53,8 @@
                     const isPep = String(cat).toLowerCase().includes('pep') || String(m.entityType || '').toLowerCase().includes('pep') || Boolean(sr.pep);
                     const isSanc = String(cat).toLowerCase().includes('sanction') || String(cat).toLowerCase().includes('ofac') || String(cat).toLowerCase().includes('law_enforcement') || Boolean(sr.sanction);
                     const progStr = Array.isArray(m.programs) && m.programs.length > 0 ? m.programs.join(', ') : '';
-                    const detailText = [progStr, m.remarks].filter(Boolean).join(' — ');
+                    const aliasStr = Array.isArray(m.aliases) && m.aliases.length > 0 ? ('Aliases: ' + m.aliases.slice(0, 5).join(', ')) : '';
+                    const detailText = [m.recordId ? ('ID: ' + m.recordId) : '', m.matchedField ? ('Field: ' + m.matchedField) : '', progStr, aliasStr, m.remarks].filter(Boolean).join(' • ');
                     rows.push({
                         key,
                         rowNo: rows.length + 1,
