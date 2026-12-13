@@ -5426,12 +5426,29 @@
             const portalUrl = window.location.origin + '/login.html';
             
             const localPassMap = JSON.parse(localStorage.getItem('globalisor_client_passwords') || '{}');
-            let password = localPassMap[email] || localPassMap[clientId] || client.password;
+            let password = client.password || localPassMap[email] || localPassMap[clientId];
+            const needsBackendSync = !client.password;
             if (!password) {
                 password = 'Glob-' + (Math.floor(Math.random() * 9000) + 1000);
-                localPassMap[email] = password;
-                localPassMap[clientId] = password;
-                localStorage.setItem('globalisor_client_passwords', JSON.stringify(localPassMap));
+            }
+            localPassMap[email] = password;
+            localPassMap[clientId] = password;
+            localStorage.setItem('globalisor_client_passwords', JSON.stringify(localPassMap));
+            if (needsBackendSync) {
+                fetch(`/api/admin/clients/${encodeURIComponent(clientId)}/reset-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                }).then(r => r.ok ? r.json() : null).then(data => {
+                    if (data && data.password) {
+                        client.password = data.password;
+                        if (activeModalClient && (activeModalClient.clientId === clientId || activeModalClient.id === clientId)) {
+                            activeModalClient.currentPassword = data.password;
+                            const pEl = document.getElementById('cpc-client-password');
+                            if (pEl && !isPasswordMasked) pEl.innerText = data.password;
+                        }
+                    }
+                }).catch(() => {});
             }
             activeModalClient.currentPassword = password;
             activeModalClient.displayName = name;
@@ -5503,33 +5520,51 @@
             }
         };
 
-        window.generateNewPasswordForActiveClient = function() {
+        window.generateNewPasswordForActiveClient = async function() {
             if (!activeModalClient) return;
+            const targetId = activeModalClient.clientId || activeModalClient.id;
             const newPass = 'Glob-' + (Math.floor(Math.random() * 9000) + 1000);
-            activeModalClient.currentPassword = newPass;
-            
-            const localPassMap = JSON.parse(localStorage.getItem('globalisor_client_passwords') || '{}');
-            if (activeModalClient.resolvedEmail) localPassMap[activeModalClient.resolvedEmail] = newPass;
-            if (activeModalClient.clientId) localPassMap[activeModalClient.clientId] = newPass;
-            if (activeModalClient.id) localPassMap[activeModalClient.id] = newPass;
-            localStorage.setItem('globalisor_client_passwords', JSON.stringify(localPassMap));
-            
-            const passEl = document.getElementById('cpc-client-password');
-            if (passEl) passEl.innerText = newPass;
-            isPasswordMasked = false;
-            
-            // Update share links
-            const name = activeModalClient.displayName || 'Client';
-            const email = activeModalClient.resolvedEmail || (activeModalClient.clientId + '@client.globalisor.com');
-            const portalUrl = window.location.origin + '/login.html';
-            const shareText = `Dear ${name},\n\nYour Globalisor Client Portal is ready.\n\nLogin URL: ${portalUrl}\nUsername / Email: ${email}\nPassword: ${newPass}\n\nPlease sign in to view your company registers, statutory documents, and onboarding status.\n\nBest regards,\nGlobalisor Operations`;
-            const encoded = encodeURIComponent(shareText);
-            const waBtn = document.getElementById('cpc-share-wa-btn');
-            if (waBtn) waBtn.href = `https://wa.me/?text=${encoded}`;
-            const emailBtn = document.getElementById('cpc-share-email-btn');
-            if (emailBtn) emailBtn.href = `mailto:${email}?subject=${encodeURIComponent("Your Globalisor Client Portal Login Credentials")}&body=${encoded}`;
-            
-            showDashboardToast("New password generated & saved!");
+            try {
+                const res = await fetch(`/api/admin/clients/${encodeURIComponent(targetId)}/reset-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: newPass })
+                });
+                if (!res.ok) {
+                    showDashboardToast('Failed to save new password to server', 'error');
+                    return;
+                }
+                const data = await res.json();
+                const savedPass = (data && data.password) || newPass;
+                activeModalClient.currentPassword = savedPass;
+                const matchInList = (clientsData || []).find(c => c && (c.clientId === targetId || c.id === targetId));
+                if (matchInList) matchInList.password = savedPass;
+
+                const localPassMap = JSON.parse(localStorage.getItem('globalisor_client_passwords') || '{}');
+                if (activeModalClient.resolvedEmail) localPassMap[activeModalClient.resolvedEmail] = savedPass;
+                if (activeModalClient.clientId) localPassMap[activeModalClient.clientId] = savedPass;
+                if (activeModalClient.id) localPassMap[activeModalClient.id] = savedPass;
+                localStorage.setItem('globalisor_client_passwords', JSON.stringify(localPassMap));
+
+                const passEl = document.getElementById('cpc-client-password');
+                if (passEl) passEl.innerText = savedPass;
+                isPasswordMasked = false;
+
+                // Update share links
+                const name = activeModalClient.displayName || 'Client';
+                const email = activeModalClient.resolvedEmail || (activeModalClient.clientId + '@client.globalisor.com');
+                const portalUrl = window.location.origin + '/login.html';
+                const shareText = `Dear ${name},\n\nYour Globalisor Client Portal is ready.\n\nLogin URL: ${portalUrl}\nUsername / Email: ${email}\nPassword: ${savedPass}\n\nPlease sign in to view your company registers, statutory documents, and onboarding status.\n\nBest regards,\nGlobalisor Operations`;
+                const encoded = encodeURIComponent(shareText);
+                const waBtn = document.getElementById('cpc-share-wa-btn');
+                if (waBtn) waBtn.href = `https://wa.me/?text=${encoded}`;
+                const emailBtn = document.getElementById('cpc-share-email-btn');
+                if (emailBtn) emailBtn.href = `mailto:${email}?subject=${encodeURIComponent("Your Globalisor Client Portal Login Credentials")}&body=${encoded}`;
+
+                showDashboardToast("New password generated & saved!");
+            } catch (e) {
+                showDashboardToast('Network error saving new password', 'error');
+            }
         };
 
         window.copyAllActiveClientCreds = function() {
