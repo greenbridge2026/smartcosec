@@ -272,7 +272,9 @@
             document.body.appendChild(modal);
         }
 
-        function renderModal() {
+        function renderModal(restoreFocusSelector = null) {
+            const prevScrollEl = modal.querySelector('[data-aml-scroll="1"]');
+            const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
             modal.classList.remove('hidden');
             modal.innerHTML = `
                 <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
@@ -294,7 +296,7 @@
                             </button>
                         </div>
                     </div>
-                    <div class="flex-1 overflow-y-auto bg-slate-100 p-6">
+                    <div data-aml-scroll="1" class="flex-1 overflow-y-auto bg-slate-100 p-6">
                         <div class="bg-white border border-slate-200 shadow-sm rounded-xl p-8 max-w-4xl mx-auto">
                             ${buildReportHtml(false)}
                         </div>
@@ -302,15 +304,28 @@
                 </div>
             `;
 
+            const newScrollEl = modal.querySelector('[data-aml-scroll="1"]');
+            if (newScrollEl && prevScrollTop > 0) {
+                newScrollEl.scrollTop = prevScrollTop;
+                requestAnimationFrame(() => { newScrollEl.scrollTop = prevScrollTop; });
+            }
+            if (restoreFocusSelector) {
+                const targetEl = modal.querySelector(restoreFocusSelector);
+                if (targetEl && typeof targetEl.focus === 'function') {
+                    try { targetEl.focus({ preventScroll: true }); } catch (e) {}
+                }
+            }
+
             modal.querySelector('#aml-rpt-close').onclick = () => modal.classList.add('hidden');
             modal.querySelector('#aml-rpt-party-sel').onchange = (e) => {
                 selectedPartyIdx = Number(e.target.value);
-                renderModal();
+                renderModal('#aml-rpt-party-sel');
             };
             modal.querySelectorAll('.aml-res-select').forEach(sel => {
                 sel.onchange = () => {
-                    resolutions[sel.dataset.amlResKey] = sel.value;
-                    renderModal();
+                    const key = sel.dataset.amlResKey;
+                    resolutions[key] = sel.value;
+                    renderModal(`[data-aml-res-key="${key.replace(/"/g, '\\"')}"]`);
                 };
             });
             modal.querySelector('#aml-rpt-download-pdf').onclick = async (e) => {

@@ -884,7 +884,8 @@ const overlayOnboardingKycOnData = (db, reqDoc, baseData) => {
             const keys = [
                 'localDirectors', 'foreignDirectors', 'individualShareholders', 'corporateShareholders',
                 'needNomineeDirector', 'directorKycRecords', 'shareholderKycRecords',
-                'shareCapital', 'financialYearEnd', 'hasNomineeShareholders', 'nomineeShareholderEntries',
+                'shareCapital', 'financialYearEnd', 'financialYearEndLabel', 'fyeRecurringLabel', 'firstFinancialPeriod', 'progressPercent',
+                'hasNomineeShareholders', 'nomineeShareholderEntries',
                 'hasAdditionalControllers', 'additionalControllers', 'alternativeCompanyName1', 'alternativeCompanyName2',
                 '_structureEditedInPortal', 'kycSubmissionRef', 'kycSubmittedAt'
             ];
@@ -981,7 +982,8 @@ const syncKycStateToDb = (db, ob, kycData, opts = {}) => {
         const syncKeys = [
             'localDirectors', 'foreignDirectors', 'individualShareholders', 'corporateShareholders',
             'needNomineeDirector', 'directorKycRecords', 'shareholderKycRecords',
-            'shareCapital', 'financialYearEnd', 'hasNomineeShareholders', 'nomineeShareholderEntries',
+            'shareCapital', 'financialYearEnd', 'financialYearEndLabel', 'fyeRecurringLabel', 'firstFinancialPeriod', 'progressPercent',
+            'hasNomineeShareholders', 'nomineeShareholderEntries',
             'hasAdditionalControllers', 'additionalControllers', 'alternativeCompanyName1', 'alternativeCompanyName2',
             '_structureEditedInPortal', 'kycSubmissionRef', 'kycSubmittedAt'
         ];
@@ -3371,7 +3373,9 @@ app.patch('/api/onboarding/:id/step/:stepKey', (req, res) => {
         syncKycStateToDb(db, ob, payload.data, { status: payload.status });
     }
 
-    ob.progressPercent = calculateMockProgress(ob);
+    ob.progressPercent = (stepKey === 'kyc_v2' && typeof payload.data?.progressPercent === 'number')
+        ? payload.data.progressPercent
+        : calculateMockProgress(ob);
     ob.updatedAt = Date.now();
 
     if (payload.status === 'submitted' && stepKey !== 'kyc_v2') {
@@ -3457,6 +3461,7 @@ app.post('/api/onboarding/:id/submit', (req, res) => {
     if (!ob) return res.status(404).json({ message: 'Onboarding record not found' });
 
     ob.status = 'submitted';
+    ob.progressPercent = 100;
     ob.updatedAt = Date.now();
     if (!Array.isArray(ob.auditLogs)) ob.auditLogs = [];
     ob.auditLogs.push('Onboarding journey submitted at ' + new Date());
@@ -3902,7 +3907,94 @@ app.delete('/api/countries/:id', (req, res) => {
 });
 
 // --- SSIC ENDPOINTS ---
-app.get('/api/ssic-activities', (req, res) => {
+const REMOTE_SSIC_URL = 'https://www.smartcosec.com/api/ssic-activities';
+let lastRemoteSsicSyncAt = 0;
+let remoteSsicSyncPromise = null;
+
+async function syncRemoteSsicActivities(force = false) {
+    const now = Date.now();
+    if (!force && now - lastRemoteSsicSyncAt < 30000) return;
+    if (remoteSsicSyncPromise) return remoteSsicSyncPromise;
+
+    remoteSsicSyncPromise = (async () => {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3000);
+            const res = await fetch(REMOTE_SSIC_URL, { signal: controller.signal, cache: 'no-store' });
+            clearTimeout(timer);
+            if (!res.ok) return;
+
+            const remoteList = await res.json();
+            if (!Array.isArray(remoteList) || remoteList.length === 0) return;
+
+            const db = getDb();
+            if (!db.ssicActivities) db.ssicActivities = [];
+
+            const byCode = new Map();
+            remoteList.forEach(item => {
+                if (!item || item.isArchived || item.status === 'UNPUBLISHED' || item.status === 'ARCHIVED') return;
+                const code = String(item.code || '').trim();
+                if (!code) return;
+                const prev = byCode.get(code);
+                if (!prev || (prev.status !== 'PUBLISHED' && item.status === 'PUBLISHED')) {
+                    byCode.set(code, item);
+                }
+            });
+
+            const existingCodes = new Set(db.ssicActivities.map(a => String(a.code || '').trim()));
+            let maxOrder = db.ssicActivities.reduce((max, a) => Math.max(max, a.orderIndex !== undefined ? a.orderIndex : 0), 0);
+            let added = 0;
+
+            for (const [code, item] of byCode.entries()) {
+                if (existingCodes.has(code)) continue;
+                existingCodes.add(code);
+                maxOrder += 1;
+                db.ssicActivities.push({
+                    id: item.id || ('ssic-' + code + '-' + Date.now()),
+                    code,
+                    name: item.name || item.description || code,
+                    category: item.category || 'Sub-class',
+                    description: item.description || item.name || '',
+                    sectionCode: item.sectionCode || '',
+                    sectionName: item.sectionName || '',
+                    divisionCode: item.divisionCode || '',
+                    divisionName: item.divisionName || '',
+                    groupCode: item.groupCode || '',
+                    groupName: item.groupName || '',
+                    classCode: item.classCode || '',
+                    className: item.className || '',
+                    keywords: item.keywords || '',
+                    synonyms: item.synonyms || '',
+                    abbreviations: item.abbreviations || '',
+                    status: item.status || 'PUBLISHED',
+                    version: item.version || 1,
+                    history: Array.isArray(item.history) ? item.history : [],
+                    isArchived: false,
+                    orderIndex: maxOrder,
+                    lastUpdatedBy: item.lastUpdatedBy || 'Admin',
+                    lastUpdatedAt: item.lastUpdatedAt || Date.now()
+                });
+                added += 1;
+            }
+
+            if (added > 0) {
+                saveDb(db);
+                console.log(`[SSIC Sync] Synced ${added} new SSIC code(s) from ${REMOTE_SSIC_URL}`);
+            }
+            lastRemoteSsicSyncAt = Date.now();
+        } catch (err) {
+            // Keep serving local db.ssicActivities if remote host is unreachable
+            lastRemoteSsicSyncAt = Date.now();
+        } finally {
+            remoteSsicSyncPromise = null;
+        }
+    })();
+
+    return remoteSsicSyncPromise;
+}
+
+app.get('/api/ssic-activities', async (req, res) => {
+    await syncRemoteSsicActivities(req.query.refresh === '1');
     const db = getDb();
     let list = db.ssicActivities || [];
     

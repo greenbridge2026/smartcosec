@@ -284,8 +284,8 @@
     function slotLabel(rec) {
         if (!rec) return 'Officer';
         switch (rec.slotType) {
-            case 'local_director': return `Local Resident Director ${rec.slotIndex || 1}`;
-            case 'foreign_director': return `Foreign Director ${rec.slotIndex || 1}`;
+            case 'local_director': return `Local Resident ${rec.slotIndex || 1}`;
+            case 'foreign_director': return `Foreign Resident ${rec.slotIndex || 1}`;
             case 'individual_shareholder': return `Individual Shareholder ${rec.slotIndex || 1}`;
             case 'corporate_shareholder': return `Corporate Shareholder ${rec.slotIndex || 1}`;
             default: return rec.type === 'corporate' ? `Corporate Shareholder ${rec.slotIndex || 1}` : `Officer ${rec.slotIndex || 1}`;
@@ -337,7 +337,7 @@
             email: '',
             phoneCountryCode: '+65',
             phoneNumber: '',
-            sharePercentage: 100,
+            sharePercentage: 0,
             isPubliclyListed: false,
             listedExchangeDetails: '',
             ultimateBeneficialOwners: [],
@@ -362,7 +362,7 @@
         if (Array.isArray(rec.ubos) && rec.ubos.length > 0) {
             return rec.ubos;
         }
-        return [makeUbo(rec.id || 'corp', 1, { phoneCountryCode: rec.phoneCountryCode || '+65', sharePercentage: 100 })];
+        return [makeUbo(rec.id || 'corp', 1, { phoneCountryCode: rec.phoneCountryCode || '+65', sharePercentage: 0 })];
     }
 
     function isUboValid(u) {
@@ -896,7 +896,89 @@
         setEl('[data-alloc-live="prefTotalShares"]', fmtIntOrDec((cap.prefShares * prefTotalPct) / 100) + ' shares');
         setEl('[data-alloc-live="prefTotalAmount"]', cap.currency + ' ' + fmtMoney((cap.prefAmount * prefTotalPct) / 100));
 
+        refreshProgressLiveDom(w);
         return !!root.querySelector('[data-cap-live="totalShares"]');
+    }
+
+    function calcOnboardingProgress(w) {
+        if (!w || !w.data) return 10;
+        if (uiState.submittedView) return 100;
+        const d = w.data || {};
+        const dirs = d.directors || [];
+        const shs = d.shareholders || [];
+        const cap = getShareCapitalState(w);
+
+        const dirDone = dirs.length > 0 && dirs.every(x => isRecordComplete(x, false));
+        const dirStarted = dirs.some(x => x.idDocFileName || x.addressDocFileName || x.fullName || x.idNumber || x.email);
+
+        const capValid = Boolean(cap.currency) && (!cap.ordOn || (cap.ordShares > 0 && cap.ordAmount > 0)) && (!cap.prefOn || (cap.prefShares > 0 && cap.prefAmount > 0));
+
+        const ordTotalPct = round2(shs.reduce((s, x) => s + (Number(x.sharePercentage != null ? x.sharePercentage : x.sharePercent) || 0), 0));
+        const prefTotalPct = round2(shs.reduce((s, x) => s + (Number(x.preferenceSharePercentage) || 0), 0));
+        const allocOk = (!cap.ordOn || ordTotalPct === 100) && (!cap.prefOn || prefTotalPct === 100);
+        const shDone = shs.length > 0 && shs.every(s => isRecordComplete(s, true, cap.shareClass)) && allocOk;
+        const shStarted = shs.some(s => s.idDocFileName || s.addressDocFileName || s.fullName || s.idNumber || (Number(s.sharePercentage) || 0) > 0);
+
+        const hasNom = !!d.hasNomineeShareholders;
+        const nomEntries = d.nomineeShareholderEntries || [];
+        const nomDone = hasNom ? (nomEntries.length > 0 && nomEntries.every(e => isNomineeEntryValid(e, shs))) : ((d.step2SubStepIndex || 0) > 3 || shDone);
+
+        const startDate = parseStartDate(d.submissionDate);
+        const fyeOpts = getValidFyeOptions(startDate);
+        const fyeDone = !!d.financialYearEnd && fyeOpts.some(o => o.iso === d.financialYearEnd);
+
+        const hasAdd = !!d.hasAdditionalControllers;
+        const addCtrls = d.additionalControllers || [];
+        const ctrlDone = hasAdd ? (addCtrls.length > 0 && addCtrls.every(c => isAdditionalControllerValid(c, dirs))) : ((d.step2SubStepIndex || 0) >= 5 || shDone);
+
+        const confirmed = !!d.declaration?.confirmed;
+        const allOk = dirDone && capValid && shDone && nomDone && fyeDone && ctrlDone;
+
+        let score = 10;
+        if (dirDone) score += 20;
+        else if (dirStarted) score += 10;
+        if (capValid) score += 15;
+        if (shDone) score += 25;
+        else if (shStarted) score += 10;
+        if (nomDone) score += 5;
+        if (fyeDone) score += 10;
+        if (ctrlDone) score += 5;
+        if (confirmed && allOk) score = 100;
+
+        return Math.min(100, Math.max(10, Math.round(score / 5) * 5));
+    }
+
+    function refreshProgressLiveDom(w) {
+        const pct = calcOnboardingProgress(w);
+        const lbl = document.querySelector('[data-ob-progress-label]');
+        const fill = document.querySelector('[data-ob-progress-fill]');
+        if (lbl) lbl.textContent = pct + '% Completed';
+        if (fill) {
+            fill.style.width = pct + '%';
+            fill.style.background = pct >= 100 ? '#059669' : '#2563eb';
+        }
+    }
+
+    function syncSubmitLoadingOverlay(show) {
+        const existing = document.getElementById('sc-kyc-submit-overlay');
+        if (!show) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing) return;
+        const el = document.createElement('div');
+        el.id = 'sc-kyc-submit-overlay';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+        el.innerHTML = `
+            <div style="background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 60px rgba(15,23,42,0.28);max-width:400px;width:100%;padding:30px 26px;text-align:center;font-family:'Plus Jakarta Sans','Inter',sans-serif;">
+                <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:50%;border:4px solid #dbeafe;border-top-color:#2563eb;" class="sc-spin"></div>
+                <h3 style="margin:0 0 6px;font-size:16.5px;font-weight:800;color:#0f172a;">Submitting your application...</h3>
+                <p style="margin:0;font-size:12.5px;color:#64748b;line-height:1.55;">Please wait while we securely save your details and confirm with Smartcosec.</p>
+            </div>
+        `;
+        document.body.appendChild(el);
     }
 
     // --- Scoped CSS Injection (Tailwind-independent reliability + Tooltip & Responsive styling) ---
@@ -1220,6 +1302,7 @@
 
             target.set(rec);
             w.save();
+            refreshProgressLiveDom(w);
             if (field === 'addressPostalCode') {
                 this.lookupAddressByPostal(pathStr, val);
             }
@@ -2124,8 +2207,10 @@
         ];
         const backText = backLabels[curIdx] || 'Back';
 
+        const pct = calcOnboardingProgress(w);
+
         return `
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
                 <button type="button" onclick="wizard.prevStep2SubStep()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#64748b;background:none;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-family:inherit;" onmouseover="this.style.background='#f1f5f9';this.style.color='#0f172a';" onmouseout="this.style.background='none';this.style.color='#64748b';">
                     <span>←</span>
                     <span>${esc(backText)}</span>
@@ -2133,6 +2218,17 @@
                 <span style="font-size:12px;font-weight:500;color:#64748b;">
                     Client KYC &amp; Onboarding · <strong style="color:#0f172a;font-weight:700;" class="sc-kyc-mono">${esc(companyName)}</strong>
                 </span>
+            </div>
+
+            <!-- Onboarding Completion Progress Bar -->
+            <div style="width:100%;max-width:960px;margin:0 auto 12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 16px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px;">
+                    <span style="font-weight:700;color:#475569;">Onboarding Completion Progress</span>
+                    <strong data-ob-progress-label class="sc-kyc-mono" style="font-size:12.5px;font-weight:800;color:${pct >= 100 ? '#047857' : '#1d4ed8'};">${pct}% Completed</strong>
+                </div>
+                <div style="width:100%;height:8px;background:#e2e8f0;border-radius:9999px;overflow:hidden;">
+                    <div data-ob-progress-fill style="width:${pct}%;height:100%;background:${pct >= 100 ? '#059669' : '#2563eb'};border-radius:9999px;transition:width 0.3s ease;"></div>
+                </div>
             </div>
 
             <!-- Screenshot Horizontal Bar Line -->
@@ -2252,17 +2348,16 @@
     function renderStructurePill(w) {
         const { localDirs, foreignDirs, indShs, corpShs } = getCounts(w);
         const needNom = !!w.data.needNomineeDirector || localDirs === 0;
+        const structParts = [];
+        if (localDirs > 0) structParts.push(`<span><strong style="color:#0f172a;">${localDirs}</strong> Local Resident${localDirs === 1 ? '' : 's'}</span>`);
+        if (foreignDirs > 0) structParts.push(`<span><strong style="color:#0f172a;">${foreignDirs}</strong> Foreign Resident${foreignDirs === 1 ? '' : 's'}</span>`);
+        if (indShs > 0) structParts.push(`<span><strong style="color:#0f172a;">${indShs}</strong> Individual Shareholder${indShs === 1 ? '' : 's'}</span>`);
+        if (corpShs > 0) structParts.push(`<span><strong style="color:#0f172a;">${corpShs}</strong> Corporate Shareholder${corpShs === 1 ? '' : 's'}</span>`);
         return `
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:11px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#475569;">
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-                    <strong style="color:#0f172a;font-weight:700;">Selected Structure:</strong>
-                    <span><strong style="color:#0f172a;">${localDirs}</strong> Local Director${localDirs === 1 ? '' : 's'}</span>
-                    <span style="color:#cbd5e1;">·</span>
-                    <span><strong style="color:#0f172a;">${foreignDirs}</strong> Foreign Director${foreignDirs === 1 ? '' : 's'}</span>
-                    <span style="color:#cbd5e1;">·</span>
-                    <span><strong style="color:#0f172a;">${indShs}</strong> Individual Shareholder${indShs === 1 ? '' : 's'}</span>
-                    <span style="color:#cbd5e1;">·</span>
-                    <span><strong style="color:#0f172a;">${corpShs}</strong> Corporate Shareholder${corpShs === 1 ? '' : 's'}</span>
+                    <strong style="color:#0f172a;font-weight:700;">Selected Company Structure:</strong>
+                    ${structParts.join('<span style="color:#cbd5e1;">·</span>')}
                 </div>
                 <button type="button" onclick="kycV2.toggleStructureEditor()" style="background:none;border:none;color:#2563eb;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
                     ${uiState.showStructureEditor ? 'Done Editing Structure' : 'Edit Structure'}
@@ -2273,13 +2368,13 @@
                     <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;">
                         <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;">
                             <div style="display:flex;align-items:center;gap:6px;">
-                                <span style="font-weight:600;">Local Dir:</span>
+                                <span style="font-weight:600;">Local Residents:</span>
                                 <button type="button" onclick="kycV2.adjustStructure('rem_local_dir')" style="width:24px;height:24px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:700;">-</button>
                                 <strong class="sc-kyc-mono">${localDirs}</strong>
                                 <button type="button" onclick="kycV2.adjustStructure('add_local_dir')" style="width:24px;height:24px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#2563eb;cursor:pointer;font-weight:700;">+</button>
                             </div>
                             <div style="display:flex;align-items:center;gap:6px;">
-                                <span style="font-weight:600;">Foreign Dir:</span>
+                                <span style="font-weight:600;">Foreign Residents:</span>
                                 <button type="button" onclick="kycV2.adjustStructure('rem_foreign_dir')" style="width:24px;height:24px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:700;">-</button>
                                 <strong class="sc-kyc-mono">${foreignDirs}</strong>
                                 <button type="button" onclick="kycV2.adjustStructure('add_foreign_dir')" style="width:24px;height:24px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#2563eb;cursor:pointer;font-weight:700;">+</button>
@@ -2297,10 +2392,12 @@
                                 <button type="button" onclick="kycV2.adjustStructure('add_corp_sh')" style="width:24px;height:24px;border-radius:6px;border:1px solid #bfdbfe;background:#eff6ff;color:#2563eb;cursor:pointer;font-weight:700;">+</button>
                             </div>
                         </div>
+                        ${!w.isPortalAdapter ? `
                         <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">
                             <input type="checkbox" ${needNom ? 'checked' : ''} onchange="kycV2.adjustStructure('toggle_nominee_dir')" style="accent-color:#2563eb;">
                             <span>Include Nominee Resident Director</span>
                         </label>
+                        ` : ''}
                     </div>
                 </div>
             ` : ''}
@@ -2342,7 +2439,7 @@
                 <input type="file" id="f_id_${safePathId}" accept="image/*,application/pdf" style="display:none;" onchange="kycV2.handleDocFile(event, '${pathStr}', 'identity')">
                 <button type="button" onclick="document.getElementById('f_id_${safePathId}').click()" style="width:100%;padding:9px 10px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;font-weight:600;color:#1e293b;font-family:inherit;text-align:left;" onmouseover="this.style.borderColor='#3b82f6';this.style.background='#eff6ff';" onmouseout="this.style.borderColor='#cbd5e1';this.style.background='#f8fafc';">
                     ${SVG.upload}
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isCorp ? 'Upload COI / BizFile' : (isNric ? 'Upload NRIC Front' : 'Upload Passport')}</span>
+                    <span style="white-space:normal;line-height:1.3;">${isCorp ? 'Upload COI / BizFile' : (isNric ? 'Upload NRIC Front' : 'Upload Passport')}</span>
                 </button>
             </div>
         ` : `
@@ -2353,7 +2450,7 @@
                         ? `<img src="${esc(rec.idDocPreviewUrl)}" alt="ID" style="width:32px;height:24px;object-fit:cover;border-radius:4px;border:1px solid #e2e8f0;flex-shrink:0;">`
                         : `<div style="width:32px;height:24px;border-radius:4px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;color:#64748b;flex-shrink:0;">${SVG.doc}</div>`}
                     <div style="min-width:0;flex:1;">
-                        <div style="font-size:11px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(rec.idDocFileName)}">${esc(rec.idDocFileName || 'ID Document')}</div>
+                        <div style="font-size:11px;font-weight:600;color:#0f172a;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35;" title="${esc(rec.idDocFileName)}">${esc(rec.idDocFileName || (isCorp ? 'COI / BizFile' : (isNric ? 'ID Document' : 'Passport')))}</div>
                         ${rec.idOcrStatus === 'scanning' ? `<div style="font-size:10px;color:#2563eb;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;">${SVG.spin}<span>Scanning OCR...</span></div>` : ''}
                         ${rec.idOcrStatus === 'extracted' ? `<div style="font-size:10px;color:#047857;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;">${SVG.checkCircle}<span>OCR captured</span></div>` : ''}
                         ${rec.idOcrStatus === 'error' ? `<div style="font-size:10px;color:#b45309;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;" title="${esc(rec.idOcrError)}">${SVG.warn}<span>Fill manually</span></div>` : ''}
@@ -2371,7 +2468,7 @@
                 <input type="file" id="f_addr_${safePathId}" accept="image/*,application/pdf" style="display:none;" onchange="kycV2.handleDocFile(event, '${pathStr}', 'address')">
                 <button type="button" onclick="document.getElementById('f_addr_${safePathId}').click()" style="width:100%;padding:9px 10px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;font-weight:600;color:#1e293b;font-family:inherit;text-align:left;" onmouseover="this.style.borderColor='#3b82f6';this.style.background='#eff6ff';" onmouseout="this.style.borderColor='#cbd5e1';this.style.background='#f8fafc';">
                     ${SVG.upload}
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isCorp ? 'Upload Address Proof' : (isNric ? 'Upload NRIC Back / Bill' : 'Upload Address Proof')}</span>
+                    <span style="white-space:normal;line-height:1.3;">${isCorp ? 'Upload Address Proof' : (isNric ? 'Upload NRIC Back / Bill' : 'Upload Address Proof')}</span>
                 </button>
             </div>
         ` : `
@@ -2382,7 +2479,7 @@
                         ? `<img src="${esc(rec.addressDocPreviewUrl)}" alt="Address" style="width:32px;height:24px;object-fit:cover;border-radius:4px;border:1px solid #e2e8f0;flex-shrink:0;">`
                         : `<div style="width:32px;height:24px;border-radius:4px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;color:#64748b;flex-shrink:0;">${SVG.doc}</div>`}
                     <div style="min-width:0;flex:1;">
-                        <div style="font-size:11px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(rec.addressDocFileName)}">${esc(rec.addressDocFileName || 'Address Proof')}</div>
+                        <div style="font-size:11px;font-weight:600;color:#0f172a;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35;" title="${esc(rec.addressDocFileName)}">${esc(rec.addressDocFileName || 'Address Proof')}</div>
                         ${rec.addressOcrStatus === 'scanning' ? `<div style="font-size:10px;color:#2563eb;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;">${SVG.spin}<span>Extracting...</span></div>` : ''}
                         ${rec.addressOcrStatus === 'extracted' ? `<div style="font-size:10px;color:#047857;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;">${SVG.checkCircle}<span>OCR captured</span></div>` : ''}
                         ${rec.addressOcrStatus === 'error' ? `<div style="font-size:10px;color:#b45309;font-weight:600;display:flex;align-items:center;gap:4px;margin-top:2px;" title="${esc(rec.addressOcrError)}">${SVG.warn}<span>Enter manually</span></div>` : ''}
@@ -2405,7 +2502,7 @@
                     </button>
                 ` : `
                     <div style="border:1px solid #e2e8f0;border-radius:8px;background:#fff;padding:7px 9px;">
-                        <div style="display:flex;align-items:center;gap:6px;min-width:0;">${SVG.checkCircle}<span style="font-size:11px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(rec.maDocFileName)}</span></div>
+                        <div style="display:flex;align-items:center;gap:6px;min-width:0;">${SVG.checkCircle}<span style="font-size:11px;font-weight:600;color:#0f172a;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35;">${esc(rec.maDocFileName)}</span></div>
                         <div style="display:flex;justify-content:space-between;margin-top:5px;padding-top:4px;border-top:1px solid #f1f5f9;">
                             <button type="button" onclick="document.getElementById('f_ma_${safePathId}').click()" style="background:none;border:none;color:#2563eb;font-size:11px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">Replace</button>
                             <button type="button" onclick="kycV2.removeDoc('${pathStr}', 'ma')" style="background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;padding:0;font-family:inherit;">Remove</button>
@@ -2422,7 +2519,7 @@
                     </button>
                 ` : `
                     <div style="border:1px solid #e2e8f0;border-radius:8px;background:#fff;padding:7px 9px;">
-                        <div style="display:flex;align-items:center;gap:6px;min-width:0;">${SVG.checkCircle}<span style="font-size:11px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(rec.ownershipChartFileName)}</span></div>
+                        <div style="display:flex;align-items:center;gap:6px;min-width:0;">${SVG.checkCircle}<span style="font-size:11px;font-weight:600;color:#0f172a;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35;">${esc(rec.ownershipChartFileName)}</span></div>
                         <div style="display:flex;justify-content:space-between;margin-top:5px;padding-top:4px;border-top:1px solid #f1f5f9;">
                             <button type="button" onclick="document.getElementById('f_chart_${safePathId}').click()" style="background:none;border:none;color:#2563eb;font-size:11px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;">Replace</button>
                             <button type="button" onclick="kycV2.removeDoc('${pathStr}', 'ownership_chart')" style="background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;padding:0;font-family:inherit;">Remove</button>
@@ -2435,7 +2532,7 @@
         return `
             <div class="sc-kyc-grid-2" style="gap:10px;">
                 <div style="min-width:0;">
-                    ${renderDocHeaderWithTooltip(isCorp ? 'COI / BizFile' : 'ID Document', idTip, 'left')}
+                    ${renderDocHeaderWithTooltip(isCorp ? 'COI / BizFile' : (isNric ? 'NRIC / ID Document' : 'Passport'), idTip, 'left')}
                     ${idBox}
                 </div>
                 <div style="min-width:0;">
@@ -2812,7 +2909,7 @@
                 <p style="margin:0;font-size:13.5px;color:#64748b;line-height:1.5;">Upload ID and proof of residential address documents directly in the table below for OCR auto-fill, then review or add contact details for each director.</p>
             </div>
 
-            ${needNominee ? `
+            ${(needNominee && !w.isPortalAdapter) ? `
                 <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:13px 16px;display:flex;align-items:flex-start;gap:10px;font-size:12px;color:#064e3b;">
                     <span style="color:#059669;flex-shrink:0;margin-top:1px;">${SVG.shield}</span>
                     <div>
@@ -2826,8 +2923,8 @@
                 <div class="sc-kyc-card">
                     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
                         <div>
-                            <h3 style="margin:0;font-size:15.5px;font-weight:700;color:#0f172a;">Directors List (${dirs.length}${needNominee ? ' + 1 Nominee' : ''})</h3>
-                            <p style="margin:3px 0 0;font-size:12px;color:#64748b;">Upload each director's ID and address proof (hover over ? to view accepted documents) and enter their email &amp; contact number directly in the table. Click Edit to review extracted identity or address fields.</p>
+                            <h3 style="margin:0;font-size:15.5px;font-weight:700;color:#0f172a;">Directors List (${dirs.length}${(needNominee && !w.isPortalAdapter) ? ' + 1 Nominee' : ''})</h3>
+                            <p style="margin:3px 0 0;font-size:12px;color:#64748b;">Upload each director's ID and address proof (hover over ? to view accepted documents) and enter their email &amp; contact number directly in the table. Click Open to review extracted identity or address fields.</p>
                         </div>
                         <span style="font-size:12px;font-weight:600;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 12px;white-space:nowrap;" class="sc-kyc-mono">
                             ${readyCount} of ${dirs.length} director${dirs.length === 1 ? '' : 's'} completed
@@ -2860,7 +2957,7 @@
                                                     ${isReady ? SVG.checkCircle : ''}
                                                 </div>
                                                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;">
-                                                    <span style="font-size:12px;color:#64748b;">${isLocal ? `Local Director ${dir.slotIndex || idx + 1}` : `Foreign Director ${dir.slotIndex || idx + 1}`}</span>
+                                                    <span style="font-size:12px;color:#64748b;">${isLocal ? `Local Resident ${dir.slotIndex || idx + 1}` : `Foreign Resident ${dir.slotIndex || idx + 1}`}</span>
                                                     ${dir.isController ? `<span style="padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Controller</span>` : ''}
                                                 </div>
                                                 ${dir.idNumber ? `<div class="sc-kyc-mono" style="margin-top:6px;font-size:11px;color:#475569;">${esc(dir.idType || 'NRIC')}: ${esc(dir.idNumber)}</div>` : ''}
@@ -2904,7 +3001,7 @@
                                     `;
                                 }).join('')}
 
-                                ${needNominee ? `
+                                ${(needNominee && !w.isPortalAdapter) ? `
                                     <tr style="background:#f8fafc;">
                                         <td>
                                             <div style="font-size:13.5px;font-weight:700;color:#0f172a;">Nominee Resident Director</div>
@@ -2937,7 +3034,7 @@
                 </div>
             ` : `
                 <div class="sc-kyc-card" style="text-align:center;padding:36px;">
-                    <p style="margin:0 0 16px;font-size:13.5px;color:#475569;">0 client directors were selected (covered by Nominee Resident Director).</p>
+                    <p style="margin:0 0 16px;font-size:13.5px;color:#475569;">No client directors configured yet. Use Edit Structure above to add directors.</p>
                 </div>
             `}
 
@@ -4074,24 +4171,26 @@
 
         // If submitted confirmation view is active
         if (uiState.submittedView) {
+            const { localDirs: subLocalDirs, foreignDirs: subForeignDirs, indShs: subIndShs, corpShs: subCorpShs } = getCounts(w);
+            const dirSummaryParts = [];
+            if (subLocalDirs > 0) dirSummaryParts.push(`${subLocalDirs} Local Resident${subLocalDirs === 1 ? '' : 's'}`);
+            if (subForeignDirs > 0) dirSummaryParts.push(`${subForeignDirs} Foreign Resident${subForeignDirs === 1 ? '' : 's'}`);
             return `
-                <div style="max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:20px;">
-                    <div class="sc-kyc-card" style="text-align:center;padding:34px 28px;border-radius:22px;">
-                        <div style="width:60px;height:60px;border-radius:16px;background:#059669;color:#ffffff;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;box-shadow:0 8px 20px rgba(5,150,105,0.2);">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <div style="max-width:800px;margin:0 auto;display:flex;flex-direction:column;gap:20px;">
+                    <div class="sc-kyc-card" style="text-align:center;padding:34px 28px;border-radius:22px;border-color:#a7f3d0;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 45%);">
+                        <div style="width:64px;height:64px;border-radius:18px;background:#059669;color:#ffffff;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;box-shadow:0 10px 24px rgba(5,150,105,0.24);">
+                            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </div>
-                        <h2 style="margin:0 0 10px;font-size:26px;font-weight:800;color:#0f172a;">Company Incorporation – Documents Received!</h2>
-                        <p style="margin:0 auto 8px;max-width:540px;font-size:13.5px;color:#475569;line-height:1.6;">
-                            We have successfully received the KYC details and supporting documents for the directors and shareholders of <strong style="color:#0f172a;">${esc(companyName)}</strong>.
-                        </p>
-                        <p style="margin:0 auto 18px;max-width:540px;font-size:13px;color:#64748b;line-height:1.6;">
-                            Our team will review the submitted information and email the incorporation documents to the relevant parties for signing via digital signature.
+                        <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:9999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:10px;">100% Completed · Submitted</div>
+                        <h2 style="margin:0 0 10px;font-size:26px;font-weight:800;color:#0f172a;">Application Successfully Submitted to Smartcosec</h2>
+                        <p style="margin:0 auto 10px;max-width:560px;font-size:13.5px;color:#334155;line-height:1.6;">
+                            Thank you. Your incorporation KYC details and supporting documents for <strong style="color:#0f172a;">${esc(companyName)}</strong> have been securely submitted to <strong>Smartcosec</strong>.
                         </p>
 
-                        <div style="max-width:520px;margin:0 auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 20px;text-align:left;font-size:12px;">
+                        <div style="max-width:560px;margin:18px auto 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 20px;text-align:left;font-size:12px;">
                             <div style="display:flex;justify-content:space-between;gap:8px;padding-bottom:8px;">
-                                <span style="color:#64748b;">Status:</span>
-                                <strong style="color:#047857;">Documents Received – Pending Digital Signature</strong>
+                                <span style="color:#64748b;">Submission Status:</span>
+                                <strong style="color:#047857;">Submitted to Smartcosec — Compliance Review</strong>
                             </div>
                             <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e2e8f0;">
                                 <span style="color:#64748b;">Company Name:</span>
@@ -4099,11 +4198,33 @@
                             </div>
                             <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e2e8f0;">
                                 <span style="color:#64748b;">Reference No.:</span>
-                                <strong class="sc-kyc-mono" style="color:#0f172a;">${esc(d.kycSubmissionRef || 'ACRA-KYC-2026-4102')}</strong>
+                                <strong class="sc-kyc-mono" style="color:#1d4ed8;">${esc(d.kycSubmissionRef || 'ACRA-KYC-2026-4102')}</strong>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e2e8f0;">
+                                <span style="color:#64748b;">Submitted Date &amp; Time:</span>
+                                <strong style="color:#0f172a;">${esc(d.kycSubmittedAt || 'Just now')}</strong>
                             </div>
                             <div style="display:flex;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
-                                <span style="color:#64748b;">Submitted:</span>
-                                <strong style="color:#0f172a;">${esc(d.kycSubmittedAt || 'Just now')}</strong>
+                                <span style="color:#64748b;">Selected Company Structure:</span>
+                                <strong style="color:#0f172a;text-align:right;">${esc([...dirSummaryParts, `${subIndShs + subCorpShs} Shareholder${subIndShs + subCorpShs === 1 ? '' : 's'}`].join(' · '))}</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sc-kyc-card" style="display:flex;flex-direction:column;gap:14px;">
+                        <h3 style="margin:0;font-size:15px;font-weight:800;color:#0f172a;">Next Steps</h3>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;font-size:12px;">
+                            <div style="padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;">
+                                <div style="font-weight:800;color:#1d4ed8;margin-bottom:4px;">1. Smartcosec KYC Verification</div>
+                                <div style="color:#334155;line-height:1.5;">Our corporate secretarial specialists review your submitted officer records, passports/IDs, and shareholding details.</div>
+                            </div>
+                            <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                                <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">2. E-Signing &amp; Fee Confirmation</div>
+                                <div style="color:#475569;line-height:1.5;">Once verified, statutory incorporation documents (Form 45 &amp; Constitution) and your invoice will be sent for digital signature.</div>
+                            </div>
+                            <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                                <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">3. ACRA Incorporation Filing</div>
+                                <div style="color:#475569;line-height:1.5;">Smartcosec lodges the incorporation with ACRA and delivers your Certificate of Incorporation and Business Profile.</div>
                             </div>
                         </div>
                     </div>
@@ -4112,7 +4233,7 @@
                         <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
                             <h3 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;">Filed Officers &amp; Share Capital Summary</h3>
                             <button type="button" onclick="window.print()" style="display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">
-                                ${SVG.printer}<span>Print Dossier</span>
+                                ${SVG.printer}<span>Print Summary</span>
                             </button>
                         </div>
 
@@ -4245,7 +4366,7 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
                     <h3 style="margin:0;font-size:15px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
                         <span style="color:#059669;">${SVG.userCheck}</span>
-                        <span>Directors (${dirs.length} Selected${needNomDir ? ' + 1 Nominee Resident Director' : ''})</span>
+                        <span>Directors (${dirs.length} Selected${(needNomDir && !w.isPortalAdapter) ? ' + 1 Nominee Resident Director' : ''})</span>
                     </h3>
                     <button type="button" onclick="wizard.goToStep2SubStep(0)" style="background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">Edit Directors</button>
                 </div>
@@ -4266,7 +4387,7 @@
                             </div>
                         `;
                     }).join('')}
-                    ${needNomDir ? `
+                    ${(needNomDir && !w.isPortalAdapter) ? `
                         <div style="padding:14px 0 2px;display:flex;justify-content:space-between;align-items:center;font-size:12px;">
                             <div>
                                 <strong style="font-size:13.5px;color:#0f172a;display:block;">Nominee Resident Director (Corporate Secretary Pool)</strong>
@@ -4527,15 +4648,6 @@
                 ${!uiState.submittedView ? renderStructurePill(w) : ''}
                 ${bodyHtml}
                 ${uiState.showContactDetailsModal ? renderContactDetailsModal(w) : ''}
-                ${uiState.isSubmitting ? `
-                    <div style="position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.58);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;">
-                        <div style="background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 60px rgba(15,23,42,0.22);max-width:390px;width:100%;padding:28px 24px;text-align:center;">
-                            <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:50%;border:4px solid #dbeafe;border-top-color:#2563eb;" class="sc-spin"></div>
-                            <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;color:#0f172a;">Submitting your application...</h3>
-                            <p style="margin:0;font-size:12.5px;color:#64748b;line-height:1.5;">Please wait while we securely save your details and confirm with the server.</p>
-                        </div>
-                    </div>
-                ` : ''}
             </div>
         `;
     };
@@ -4578,7 +4690,7 @@
             preferenceSharePercentage: Number(s.preferenceSharePercentage) || 0,
             isController: !!s.isController,
             authorizedReps: isCorp ? (Array.isArray(s.authorizedReps) && s.authorizedReps.length ? s.authorizedReps : [makeAuthRep(s.id || fallbackId, 1)]) : undefined,
-            ultimateBeneficialOwners: isCorp ? (Array.isArray(s.ultimateBeneficialOwners) && s.ultimateBeneficialOwners.length ? s.ultimateBeneficialOwners : [makeUbo(s.id || fallbackId, 1, { sharePercentage: 100 })]) : undefined
+            ultimateBeneficialOwners: isCorp ? (Array.isArray(s.ultimateBeneficialOwners) && s.ultimateBeneficialOwners.length ? s.ultimateBeneficialOwners : [makeUbo(s.id || fallbackId, 1, { sharePercentage: 0 })]) : undefined
         });
     }
 
@@ -4796,12 +4908,30 @@
                 corpShs: d.shareholders.filter(x => x.slotType === 'corporate_shareholder').length
             };
             const cap = d.shareCapital || {};
+            const startDate = parseStartDate(d.submissionDate);
+            const fyeOpt = getValidFyeOptions(startDate).find(o => o.iso === d.financialYearEnd);
+            const capNorm = {
+                ...cap,
+                currency: cap.currency || 'SGD',
+                shareClass: cap.shareClass || 'Ordinary',
+                ordinaryShares: Number(cap.totalShares) || 0,
+                ordinaryAmount: Number(cap.totalAmount) || 0,
+                preferenceShares: Number(cap.preferenceShares) || 0,
+                preferenceAmount: Number(cap.preferenceAmount) || 0,
+                totalShares: (Number(cap.totalShares) || 0) + (Number(cap.preferenceShares) || 0),
+                totalAmount: (Number(cap.totalAmount) || 0) + (Number(cap.preferenceAmount) || 0)
+            };
+            const progressPct = finalSubmit ? 100 : calcOnboardingProgress({ data: d });
             return {
                 kycState: {
                     directorKycRecords: d.directors,
                     shareholderKycRecords: d.shareholders,
-                    shareCapital: cap,
+                    shareCapital: capNorm,
                     financialYearEnd: d.financialYearEnd,
+                    financialYearEndLabel: fyeOpt ? fyeOpt.displayLabel : (d.financialYearEnd || ''),
+                    fyeRecurringLabel: fyeOpt ? fyeOpt.recurringLabel : '',
+                    firstFinancialPeriod: fyeOpt ? fyeOpt.durationText : '',
+                    progressPercent: progressPct,
                     hasNomineeShareholders: !!d.hasNomineeShareholders,
                     nomineeShareholderEntries: d.nomineeShareholderEntries || [],
                     hasAdditionalControllers: !!d.hasAdditionalControllers,
@@ -4996,6 +5126,7 @@
                 }
                 uiState.isSubmitting = true;
                 uiState.submitError = null;
+                syncSubmitLoadingOverlay(true);
                 this.render();
 
                 const now = new Date();
@@ -5050,12 +5181,14 @@
                     }
 
                     await Promise.all(requests);
+                    syncSubmitLoadingOverlay(false);
                     uiState.isSubmitting = false;
                     uiState.submitError = null;
                     uiState.submittedView = true;
                     this.render();
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 } catch (err) {
+                    syncSubmitLoadingOverlay(false);
                     uiState.isSubmitting = false;
                     uiState.submitError = (err && err.message) ? err.message : 'Unable to submit your application. Please try again.';
                     this.render();

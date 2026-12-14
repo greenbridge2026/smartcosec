@@ -1517,14 +1517,15 @@ function drawOnboardingLayout(container) {
                     }).join('')}
                 </div>
                 <div style="margin-top: 12px; padding: 10px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
-                    <strong style="color: #0f172a;">Selected Structure:</strong>
-                    <span><strong>${localDirs}</strong> Local Director${localDirs !== 1 ? 's' : ''}</span>
-                    <span style="color:#cbd5e1;">•</span>
-                    <span><strong>${foreignDirs}</strong> Foreign Director${foreignDirs !== 1 ? 's' : ''}</span>
-                    <span style="color:#cbd5e1;">•</span>
-                    <span><strong>${inds.length}</strong> Individual Shareholder${inds.length !== 1 ? 's' : ''}</span>
-                    <span style="color:#cbd5e1;">•</span>
-                    <span><strong>${corps.length}</strong> Corporate Shareholder${corps.length !== 1 ? 's' : ''}</span>
+                    <strong style="color: #0f172a;">Selected Company Structure:</strong>
+                    ${(() => {
+                        const parts = [];
+                        if (localDirs > 0) parts.push(`<span><strong>${localDirs}</strong> Local Resident${localDirs !== 1 ? 's' : ''}</span>`);
+                        if (foreignDirs > 0) parts.push(`<span><strong>${foreignDirs}</strong> Foreign Resident${foreignDirs !== 1 ? 's' : ''}</span>`);
+                        if (inds.length > 0) parts.push(`<span><strong>${inds.length}</strong> Individual Shareholder${inds.length !== 1 ? 's' : ''}</span>`);
+                        if (corps.length > 0) parts.push(`<span><strong>${corps.length}</strong> Corporate Shareholder${corps.length !== 1 ? 's' : ''}</span>`);
+                        return parts.join('<span style="color:#cbd5e1;">•</span>');
+                    })()}
                 </div>
             </div>
             
