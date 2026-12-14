@@ -2537,12 +2537,18 @@
                 });
                 if (!res.ok) throw new Error('Screening returned ' + res.status);
                 const sr = await res.json();
-                const cardHtml = renderAmlPartyCardHtml({
+                const customParty = {
                     name,
                     role: 'Other Name Check',
                     idNumber: idNumber || 'Manual check',
                     screeningResult: sr
-                });
+                };
+                if (!Array.isArray(window.__lastAdminAmlParties)) window.__lastAdminAmlParties = [];
+                window.__lastAdminAmlParties.push(customParty);
+                const newIdx = window.__lastAdminAmlParties.length - 1;
+                const viewRptBtn = document.getElementById('btn-view-app-aml-report');
+                if (viewRptBtn) viewRptBtn.classList.remove('hidden');
+                const cardHtml = renderAmlPartyCardHtml(customParty, newIdx);
                 if (partiesGrid) {
                     partiesGrid.insertAdjacentHTML('afterbegin', cardHtml);
                 }
