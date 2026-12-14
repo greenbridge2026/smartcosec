@@ -80,6 +80,20 @@
             const focusParty = targetParties[0] || {};
             const focusSr = focusParty.screeningResult || {};
             const rows = getActiveMatches();
+            const webRows = [];
+            const adverseSummaries = [];
+            targetParties.forEach(p => {
+                const sr = p.screeningResult || {};
+                if (sr.adverseMediaSummary) {
+                    adverseSummaries.push({
+                        name: p.name || sr.screenedName || 'Officer',
+                        adverseHit: Boolean(sr.adverseMediaHit),
+                        summary: sr.adverseMediaSummary
+                    });
+                }
+                const wr = Array.isArray(sr.webResults) ? sr.webResults : [];
+                wr.forEach(item => webRows.push(item));
+            });
 
             let posCount = 0, possCount = 0, falseCount = 0, unspecCount = 0;
             rows.forEach(r => {
@@ -197,6 +211,48 @@
                             `).join('')}
                         </tbody>
                     </table>
+
+                    ${(webRows.length > 0 || adverseSummaries.length > 0) ? `
+                        <h2 style="font-size:13px;font-weight:800;border-bottom:1.5px solid #0f172a;padding-bottom:3px;margin:18px 0 6px 0;">WEB SEARCH &amp; ADVERSE MEDIA INTELLIGENCE</h2>
+                        ${adverseSummaries.map(as => `
+                            <div style="padding:10px 12px;border-radius:8px;margin-bottom:10px;border:1px solid ${as.adverseHit ? '#fecaca' : '#cbd5e1'};background:${as.adverseHit ? '#fef2f2' : '#f8fafc'};">
+                                <div style="font-size:11px;font-weight:800;color:${as.adverseHit ? '#991b1b' : '#0f172a'};margin-bottom:4px;">
+                                    ${as.adverseHit ? '&#9888; ADVERSE MEDIA / COURT / ENFORCEMENT FINDING' : 'PUBLIC RECORD SUMMARY'} — ${esc(as.name)}
+                                </div>
+                                <div style="font-size:11px;line-height:1.5;color:#1e293b;">${esc(as.summary)}</div>
+                            </div>
+                        `).join('')}
+                        ${webRows.length > 0 ? `
+                        <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px;">
+                            <thead>
+                                <tr style="background:#e2e8f0;text-align:left;">
+                                    <th style="padding:6px 8px;width:18%;">Source</th>
+                                    <th style="padding:6px 8px;width:46%;">Matched Details &amp; Findings</th>
+                                    <th style="padding:6px 8px;width:12%;">Link</th>
+                                    <th style="padding:6px 8px;">PEP</th>
+                                    <th style="padding:6px 8px;">Court / Sanctions</th>
+                                    <th style="padding:6px 8px;">Others</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${webRows.map((w, wi) => `
+                                    <tr style="${wi % 2 === 1 ? 'background:#f8fafc;' : ''}">
+                                        <td style="padding:6px 8px;vertical-align:top;font-weight:700;color:#0f172a;">${esc(w.source || w.name || 'Web')}</td>
+                                        <td style="padding:6px 8px;vertical-align:top;color:#334155;line-height:1.45;">
+                                            ${w.snippet ? esc(w.snippet) : esc(w.name || 'Public record match')}
+                                        </td>
+                                        <td style="padding:6px 8px;vertical-align:top;white-space:nowrap;">
+                                            <a href="${esc(w.link || '#')}" target="_blank" style="color:#2563eb;text-decoration:underline;font-weight:600;">View Source</a>
+                                        </td>
+                                        <td style="padding:6px 8px;vertical-align:top;">${esc(w.pep || 'No')}</td>
+                                        <td style="padding:6px 8px;vertical-align:top;font-weight:${w.sanctions === 'Yes' ? '700' : '400'};color:${w.sanctions === 'Yes' ? '#dc2626' : '#0f172a'};">${esc(w.sanctions || 'No')}</td>
+                                        <td style="padding:6px 8px;vertical-align:top;">${esc(w.others || 'No')}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                        ` : ''}
+                    ` : ''}
 
                     <div style="border-top:1px solid #e2e8f0;padding-top:10px;font-size:10.5px;color:#64748b;margin-top:18px;">
                         <div><strong>Group Name:</strong> Globalisor Pte Ltd &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Screened By:</strong> ${esc(screenedBy)}</div>
