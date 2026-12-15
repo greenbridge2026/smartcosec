@@ -277,7 +277,7 @@
             const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
             modal.classList.remove('hidden');
             modal.innerHTML = `
-                <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+                <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden" style="max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
                     <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
                         <div>
                             <h3 class="text-base font-extrabold">AML Screening Case Report Preview</h3>
@@ -296,7 +296,7 @@
                             </button>
                         </div>
                     </div>
-                    <div data-aml-scroll="1" class="flex-1 overflow-y-auto bg-slate-100 p-6">
+                    <div data-aml-scroll="1" class="flex-1 overflow-y-auto bg-slate-100 p-6" style="flex:1 1 auto;min-height:0;overflow-y:auto;">
                         <div class="bg-white border border-slate-200 shadow-sm rounded-xl p-8 max-w-4xl mx-auto">
                             ${buildReportHtml(false)}
                         </div>

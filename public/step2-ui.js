@@ -2587,15 +2587,15 @@
                     </div>
                     <div>
                         <label class="sc-kyc-label">${isCorp ? 'Registration Type & Number / UEN' : 'ID Type & Number'}</label>
-                        <div style="display:flex;gap:8px;">
-                            ${isCorp ? `<span style="padding:9px 12px;font-size:12px;font-weight:600;border:1px solid #cbd5e1;border-radius:9px;background:#f8fafc;color:#334155;white-space:nowrap;">UEN / Reg</span>` : `
-                                <select class="sc-kyc-select" style="width:auto;min-width:95px;background:#f8fafc;font-weight:600;" onchange="kycV2.updateField('${pathStr}', 'idType', this.value, true)">
+                        <div style="display:flex;gap:8px;align-items:stretch;">
+                            ${isCorp ? `<span style="padding:9px 12px;font-size:12px;font-weight:600;border:1px solid #cbd5e1;border-radius:9px;background:#f8fafc;color:#334155;white-space:nowrap;flex-shrink:0;">UEN / Reg</span>` : `
+                                <select class="sc-kyc-select" style="width:max-content;min-width:128px;flex-shrink:0;padding:9px 12px;background:#f8fafc;font-weight:600;" onchange="kycV2.updateField('${pathStr}', 'idType', this.value, true)">
                                     <option value="NRIC" ${rec.idType === 'NRIC' ? 'selected' : ''}>NRIC</option>
                                     <option value="FIN" ${rec.idType === 'FIN' ? 'selected' : ''}>FIN</option>
                                     <option value="Passport" ${(!rec.idType || rec.idType === 'Passport') ? 'selected' : ''}>Passport</option>
                                 </select>
                             `}
-                            <input type="text" class="sc-kyc-input sc-kyc-mono" data-kyc-focus="${pathStr}:idNumber" value="${esc(rec.idNumber || '')}" placeholder="${isCorp ? '201934812K' : (isLocal ? 'S8824192D' : 'P69482014')}" oninput="kycV2.updateField('${pathStr}', 'idNumber', this.value.toUpperCase(), false)">
+                            <input type="text" class="sc-kyc-input sc-kyc-mono" style="flex:1;min-width:0;" data-kyc-focus="${pathStr}:idNumber" value="${esc(rec.idNumber || '')}" placeholder="${isCorp ? '201934812K' : (isLocal ? 'S8824192D' : 'P69482014')}" oninput="kycV2.updateField('${pathStr}', 'idNumber', this.value.toUpperCase(), false)">
                         </div>
                     </div>
                     <div>

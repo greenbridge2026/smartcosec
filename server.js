@@ -1985,28 +1985,40 @@ app.post(['/api/admin/applications/:id/payment-decision', '/api/applications/:id
     const db = getDb();
     const rawId = String(req.params.id || '').trim();
     const srvId = rawId.replace(/^APP-/, 'SRV-');
+    const appRec = (db.applications || []).find(a => String(a.id || '') === rawId || String(a.rawId || '') === rawId || String(a.rawId || '') === srvId);
     const reqDoc = (db.requirements || [])
-        .filter(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId)
+        .filter(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId || (appRec && (r.id === appRec.rawId || (appRec.clientId && r.userId === appRec.clientId))))
         .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0] || null;
-    const appRec = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
     if (!reqDoc && !appRec) return res.status(404).json({ error: 'Application not found' });
     const uid = reqDoc?.userId || appRec?.clientId || '';
     const uEmail = String(reqDoc?.data?.contact?.email || appRec?.clientEmail || '').trim().toLowerCase();
-    const ob = (db.onboarding || []).find(o =>
+    const matchingObs = (db.onboarding || []).filter(o =>
         (uid && o.clientId === uid) ||
         (uEmail && o.clientEmail && String(o.clientEmail).trim().toLowerCase() === uEmail)
-    ) || null;
+    );
+    const ob = matchingObs[0] || null;
     const result = applyMockPaymentDecision(db, reqDoc || appRec, ob, req.body || {});
     if (result.error) return res.status(result.status || 400).json({ error: result.error });
-    if (reqDoc && appRec && reqDoc !== appRec) {
-        const payKeys = [
-            'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
-            'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
-            'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
-            'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
-            'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt'
-        ];
-        payKeys.forEach(k => { if (reqDoc[k] !== undefined) appRec[k] = reqDoc[k]; });
+    const srcPayload = result.payload;
+    const payKeys = [
+        'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
+        'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
+        'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
+        'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
+        'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt'
+    ];
+    if (srcPayload) {
+        if (appRec && appRec !== srcPayload) {
+            payKeys.forEach(k => { if (srcPayload[k] !== undefined) appRec[k] = srcPayload[k]; });
+        }
+        matchingObs.forEach(mOb => {
+            if (mOb !== ob) payKeys.forEach(k => { if (srcPayload[k] !== undefined) mOb[k] = srcPayload[k]; });
+        });
+        (db.requirements || []).forEach(r => {
+            if (r !== reqDoc && ((uid && r.userId === uid) || (uEmail && String(r.data?.contact?.email || '').trim().toLowerCase() === uEmail))) {
+                payKeys.forEach(k => { if (srcPayload[k] !== undefined) r[k] = srcPayload[k]; });
+            }
+        });
     }
     saveDb(db);
     res.json(result.payload);
@@ -2016,9 +2028,24 @@ app.post('/api/onboarding/:id/payment-decision', (req, res) => {
     const db = getDb();
     const ob = (db.onboarding || []).find(o => o.id === req.params.id);
     if (!ob) return res.status(404).json({ error: 'Onboarding record not found' });
-    const reqDoc = (db.requirements || []).find(r => r.userId === ob.clientId);
+    const obEmail = String(ob.clientEmail || '').trim().toLowerCase();
+    const reqDoc = (db.requirements || [])
+        .filter(r => (ob.clientId && r.userId === ob.clientId) || (obEmail && String(r.data?.contact?.email || '').trim().toLowerCase() === obEmail))
+        .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0] || null;
     const result = applyMockPaymentDecision(db, reqDoc, ob, req.body || {});
     if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    const payKeys = [
+        'paymentDecision', 'paymentStatus', 'acraFilingStatus', 'paymentCurrency',
+        'paymentOriginalAmount', 'paymentDiscountType', 'paymentDiscountValue',
+        'paymentDiscountAmount', 'paymentDiscountLabel', 'paymentTotalAmount',
+        'paymentAmount', 'paymentItems', 'paymentInvoiceId', 'paymentNotes',
+        'paymentDecidedBy', 'paymentDecidedAt', 'paymentPaidAt'
+    ];
+    (db.applications || []).forEach(a => {
+        if ((ob.clientId && a.clientId === ob.clientId) || (obEmail && String(a.clientEmail || '').trim().toLowerCase() === obEmail)) {
+            payKeys.forEach(k => { if (ob[k] !== undefined) a[k] = ob[k]; });
+        }
+    });
     saveDb(db);
     res.json(ob);
 });
@@ -2251,11 +2278,31 @@ app.get('/api/requirements', (req, res) => {
         saveDb(db);
     }
 
+    const pTot = requirement.paymentTotalAmount ?? 0;
+    const pOrig = (requirement.paymentOriginalAmount != null && Number(requirement.paymentOriginalAmount) > 0) ? requirement.paymentOriginalAmount : pTot;
     res.json({
+        id: requirement.id,
         status: requirement.status,
         data: requirement.data,
         sectionStatuses: requirement.sectionStatuses,
-        applicationId: requirement.id
+        applicationId: requirement.id,
+        applicationReferenceNo: requirement.applicationReferenceNo,
+        paymentDecision: requirement.paymentDecision || 'NOT_SET',
+        paymentStatus: requirement.paymentStatus || 'NOT_REQUIRED',
+        acraFilingStatus: requirement.acraFilingStatus || 'PENDING_REVIEW',
+        paymentCurrency: requirement.paymentCurrency || 'SGD',
+        paymentOriginalAmount: pOrig,
+        paymentDiscountType: requirement.paymentDiscountType || 'none',
+        paymentDiscountValue: requirement.paymentDiscountValue ?? 0,
+        paymentDiscountAmount: requirement.paymentDiscountAmount ?? 0,
+        paymentDiscountLabel: requirement.paymentDiscountLabel || '',
+        paymentTotalAmount: pTot,
+        paymentAmount: requirement.paymentAmount ?? pTot,
+        paymentItems: requirement.paymentItems || [],
+        paymentInvoiceId: requirement.paymentInvoiceId || null,
+        paymentNotes: requirement.paymentNotes || '',
+        paymentDecidedAt: requirement.paymentDecidedAt || null,
+        paymentPaidAt: requirement.paymentPaidAt || null
     });
 });
 
@@ -2315,11 +2362,31 @@ app.post('/api/requirements', (req, res) => {
 
     saveDb(db);
 
+    const pTot = requirement.paymentTotalAmount ?? 0;
+    const pOrig = (requirement.paymentOriginalAmount != null && Number(requirement.paymentOriginalAmount) > 0) ? requirement.paymentOriginalAmount : pTot;
     res.json({
+        id: requirement.id,
         status: requirement.status,
         data: requirement.data,
         sectionStatuses: requirement.sectionStatuses,
-        applicationId: requirement.id
+        applicationId: requirement.id,
+        applicationReferenceNo: requirement.applicationReferenceNo,
+        paymentDecision: requirement.paymentDecision || 'NOT_SET',
+        paymentStatus: requirement.paymentStatus || 'NOT_REQUIRED',
+        acraFilingStatus: requirement.acraFilingStatus || 'PENDING_REVIEW',
+        paymentCurrency: requirement.paymentCurrency || 'SGD',
+        paymentOriginalAmount: pOrig,
+        paymentDiscountType: requirement.paymentDiscountType || 'none',
+        paymentDiscountValue: requirement.paymentDiscountValue ?? 0,
+        paymentDiscountAmount: requirement.paymentDiscountAmount ?? 0,
+        paymentDiscountLabel: requirement.paymentDiscountLabel || '',
+        paymentTotalAmount: pTot,
+        paymentAmount: requirement.paymentAmount ?? pTot,
+        paymentItems: requirement.paymentItems || [],
+        paymentInvoiceId: requirement.paymentInvoiceId || null,
+        paymentNotes: requirement.paymentNotes || '',
+        paymentDecidedAt: requirement.paymentDecidedAt || null,
+        paymentPaidAt: requirement.paymentPaidAt || null
     });
 });
 
@@ -2407,11 +2474,31 @@ app.post('/api/requirements/submit', (req, res) => {
 
     saveDb(db);
 
+    const pTot = requirement.paymentTotalAmount ?? 0;
+    const pOrig = (requirement.paymentOriginalAmount != null && Number(requirement.paymentOriginalAmount) > 0) ? requirement.paymentOriginalAmount : pTot;
     res.json({
+        id: requirement.id,
         status: requirement.status,
         data: requirement.data,
         sectionStatuses: requirement.sectionStatuses,
-        applicationId: requirement.id
+        applicationId: requirement.id,
+        applicationReferenceNo: requirement.applicationReferenceNo,
+        paymentDecision: requirement.paymentDecision || 'NOT_SET',
+        paymentStatus: requirement.paymentStatus || 'NOT_REQUIRED',
+        acraFilingStatus: requirement.acraFilingStatus || 'PENDING_REVIEW',
+        paymentCurrency: requirement.paymentCurrency || 'SGD',
+        paymentOriginalAmount: pOrig,
+        paymentDiscountType: requirement.paymentDiscountType || 'none',
+        paymentDiscountValue: requirement.paymentDiscountValue ?? 0,
+        paymentDiscountAmount: requirement.paymentDiscountAmount ?? 0,
+        paymentDiscountLabel: requirement.paymentDiscountLabel || '',
+        paymentTotalAmount: pTot,
+        paymentAmount: requirement.paymentAmount ?? pTot,
+        paymentItems: requirement.paymentItems || [],
+        paymentInvoiceId: requirement.paymentInvoiceId || null,
+        paymentNotes: requirement.paymentNotes || '',
+        paymentDecidedAt: requirement.paymentDecidedAt || null,
+        paymentPaidAt: requirement.paymentPaidAt || null
     });
 });
 
@@ -3061,8 +3148,9 @@ app.get('/api/onboarding/client/:clientId', (req, res) => {
     }
 
     // Sync from latest matching requirement (by userId or email)
+    const fallbackEmail = ob.clientEmail || (db.users || []).find(u => u.id === clientId)?.email || '';
     const requirement = (db.requirements || [])
-        .filter(r => r.userId === clientId || (ob.clientEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === String(ob.clientEmail).trim().toLowerCase()))
+        .filter(r => r.userId === clientId || (fallbackEmail && r.data?.contact?.email && String(r.data.contact.email).trim().toLowerCase() === String(fallbackEmail).trim().toLowerCase()))
         .sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))[0];
     if (requirement) {
         const payKeys = [

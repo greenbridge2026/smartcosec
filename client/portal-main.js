@@ -543,12 +543,24 @@ function switchTab(tab) {
             title.innerText = 'Billing & Invoices';
             renderBilling(view);
             if (state.user?.id) {
+                const tok = localStorage.getItem('token') || '';
+                const emailQ = state.user?.email ? `&email=${encodeURIComponent(state.user.email)}` : '';
                 Promise.all([
                     fetch(`/api/onboarding/client/${state.user.id}?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch(`/api/clients/${state.user.id}/invoices?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null)
-                ]).then(([freshOb, freshInvs]) => {
+                    fetch(`/api/clients/${state.user.id}/invoices?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null),
+                    tok ? fetch(`/api/requirements?_t=${Date.now()}${emailQ}`, { headers: { 'Authorization': 'Bearer ' + tok } }).then(r => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null)
+                ]).then(([freshOb, freshInvs, freshReq]) => {
                     let dirty = false;
                     if (freshOb) { state.onboarding = freshOb; dirty = true; }
+                    if (freshReq && typeof freshReq === 'object') {
+                        state.requirements = state.requirements || {};
+                        ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes','paymentDecidedAt','paymentPaidAt'].forEach(pk => {
+                            if (freshReq[pk] !== undefined && freshReq[pk] !== null) {
+                                state.requirements[pk] = freshReq[pk];
+                                dirty = true;
+                            }
+                        });
+                    }
                     if (Array.isArray(freshInvs)) { state.invoices = freshInvs; dirty = true; }
                     if (dirty && state.currentTab === 'billing') renderBilling(view);
                 });
@@ -556,7 +568,31 @@ function switchTab(tab) {
             break;
         case 'blogs': title.innerText = 'Corporate Regulatory Blogs & Insights'; renderBlogsView(view); break;
         case 'settings': title.innerText = 'Account Settings'; renderClientSettings(view); break;
-        case 'onboarding': title.innerText = 'Onboarding Journey'; renderOnboarding(view); break;
+        case 'onboarding':
+            title.innerText = 'Onboarding Journey';
+            renderOnboarding(view);
+            if (state.user?.id) {
+                const tok = localStorage.getItem('token') || '';
+                const emailQ = state.user?.email ? `&email=${encodeURIComponent(state.user.email)}` : '';
+                Promise.all([
+                    fetch(`/api/onboarding/client/${state.user.id}?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null),
+                    tok ? fetch(`/api/requirements?_t=${Date.now()}${emailQ}`, { headers: { 'Authorization': 'Bearer ' + tok } }).then(r => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
+                    fetch(`/api/clients/${state.user.id}/invoices?_t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null)
+                ]).then(([freshOb, freshReq, freshInvs]) => {
+                    if (freshOb) state.onboarding = freshOb;
+                    if (freshReq && typeof freshReq === 'object') {
+                        state.requirements = state.requirements || {};
+                        ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes','paymentDecidedAt','paymentPaidAt'].forEach(pk => {
+                            if (freshReq[pk] !== undefined && freshReq[pk] !== null) state.requirements[pk] = freshReq[pk];
+                        });
+                    }
+                    if (Array.isArray(freshInvs)) state.invoices = freshInvs;
+                    if (state.currentTab === 'onboarding') {
+                        prependOnboardingPaymentBannerIfNeeded(view, state.onboarding);
+                    }
+                });
+            }
+            break;
         default: title.innerText = 'Client Dashboard'; renderHome(view); break;
     }
 
@@ -940,10 +976,17 @@ async function renderOnboarding(container) {
             if (reqJson.applicationReferenceNo) {
                 state.requirements.applicationReferenceNo = reqJson.applicationReferenceNo;
             }
-            ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes'].forEach(pk => {
+            const reqPayTime = Number(reqJson.paymentDecidedAt || 0);
+            const obPayTime = Number(state.onboarding?.paymentDecidedAt || 0);
+            const shouldSyncPayToOb = state.onboarding && (
+                !state.onboarding.paymentDecision ||
+                state.onboarding.paymentDecision === 'NOT_SET' ||
+                (reqJson.paymentDecision && reqJson.paymentDecision !== 'NOT_SET' && reqPayTime >= obPayTime)
+            );
+            ['paymentDecision','paymentStatus','acraFilingStatus','paymentCurrency','paymentOriginalAmount','paymentDiscountType','paymentDiscountValue','paymentDiscountAmount','paymentDiscountLabel','paymentTotalAmount','paymentAmount','paymentItems','paymentInvoiceId','paymentNotes','paymentDecidedAt','paymentPaidAt'].forEach(pk => {
                 if (reqJson[pk] !== undefined && reqJson[pk] !== null) {
                     state.requirements[pk] = reqJson[pk];
-                    if (state.onboarding && (state.onboarding[pk] === undefined || state.onboarding[pk] === null || state.onboarding.paymentDecision === 'NOT_SET')) {
+                    if (shouldSyncPayToOb || state.onboarding[pk] === undefined || state.onboarding[pk] === null) {
                         state.onboarding[pk] = reqJson[pk];
                     }
                 }
@@ -1185,16 +1228,40 @@ function computePaymentBreakdown(srcObj) {
     return { cur, orig, discAmt, discType, discVal, discLabel, finalAmt };
 }
 
+function pickFreshPaymentSource(ob, req, invoices) {
+    const cands = [];
+    if (ob && ob.paymentDecision && ob.paymentDecision !== 'NOT_SET') cands.push(ob);
+    if (req && req.paymentDecision && req.paymentDecision !== 'NOT_SET') cands.push(req);
+    cands.sort((a, b) => Number(b.paymentDecidedAt || 0) - Number(a.paymentDecidedAt || 0));
+    const best = cands[0] || ob || req || {};
+    const pendingInv = Array.isArray(invoices)
+        ? invoices.find(inv => (best.paymentInvoiceId && inv.id === best.paymentInvoiceId) || String(inv.status || '').toLowerCase() !== 'paid')
+        : null;
+    if (pendingInv) {
+        const merged = { ...best };
+        if (pendingInv.discountAmount != null && (merged.paymentDiscountAmount == null || Number(merged.paymentDiscountAmount) === 0) && Number(pendingInv.discountAmount) > 0) {
+            merged.paymentOriginalAmount = pendingInv.originalAmount;
+            merged.paymentDiscountType = pendingInv.discountType;
+            merged.paymentDiscountValue = pendingInv.discountValue;
+            merged.paymentDiscountAmount = pendingInv.discountAmount;
+            merged.paymentDiscountLabel = pendingInv.discountLabel;
+            merged.paymentTotalAmount = pendingInv.totalAmount;
+        }
+        return merged;
+    }
+    return best;
+}
+
 function prependOnboardingPaymentBannerIfNeeded(container, ob) {
     if (!container || state.paymentCompleted) return;
-    const payStatus = (ob?.paymentStatus || state.requirements?.paymentStatus || state.paymentStatus || '').toUpperCase();
-    const payDecision = (ob?.paymentDecision || state.requirements?.paymentDecision || state.paymentDecision || '').toUpperCase();
+    const paySrc = pickFreshPaymentSource(ob, state.requirements, state.invoices);
+    const payStatus = (paySrc?.paymentStatus || ob?.paymentStatus || state.requirements?.paymentStatus || state.paymentStatus || '').toUpperCase();
+    const payDecision = (paySrc?.paymentDecision || ob?.paymentDecision || state.requirements?.paymentDecision || state.paymentDecision || '').toUpperCase();
     const onboardingId = ob?.id || state.onboardingId || '';
     const requirementId = state.requirements?.id || state.requirementId || '';
     if (payDecision === 'COLLECT_NOW' && payStatus === 'PENDING' && (onboardingId || requirementId)) {
         const existing = container.querySelector('#onboarding-payment-required-banner');
         if (existing) existing.remove();
-        const paySrc = (ob?.paymentTotalAmount != null || (ob?.paymentDiscountAmount || 0) > 0) ? ob : (state.requirements?.paymentTotalAmount != null ? state.requirements : ob);
         const bd = computePaymentBreakdown(paySrc);
         const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const amountLabel = bd.finalAmt > 0 ? ` (${bd.cur} ${fmt(bd.finalAmt)})` : '';
@@ -6761,10 +6828,7 @@ window.renderProfile = renderProfile;
 window.renderCompanyDetailView = renderProfile;
 
 function renderBilling(container) {
-    const obSrc = (state.onboarding && state.onboarding.paymentDecision && state.onboarding.paymentDecision !== 'NOT_SET')
-        ? state.onboarding
-        : (state.requirements && state.requirements.paymentDecision && state.requirements.paymentDecision !== 'NOT_SET' ? state.requirements : state.onboarding);
-    const ob = obSrc || state.onboarding || null;
+    const ob = pickFreshPaymentSource(state.onboarding, state.requirements, state.invoices);
     const pendingPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PENDING';
     const paidPreAcra = ob && ob.paymentDecision === 'COLLECT_NOW' && ob.paymentStatus === 'PAID';
     const deferredPreAcra = ob && ob.paymentDecision === 'COLLECT_LATER';
