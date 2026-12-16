@@ -292,6 +292,61 @@
         }
     }
 
+    function isSamePersonIdentity(a, b) {
+        if (!a || !b) return false;
+        if (a.id && b.id && a.id === b.id) return true;
+        if (a.sameAsDirectorId && b.id && a.sameAsDirectorId === b.id) return true;
+        if (b.sameAsDirectorId && a.id && b.sameAsDirectorId === a.id) return true;
+        const idA = String(a.idNumber || a.idNum || '').trim().toUpperCase();
+        const idB = String(b.idNumber || b.idNum || '').trim().toUpperCase();
+        if (idA && idB && idA === idB) return true;
+        const nameA = String(a.fullName || a.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const nameB = String(b.fullName || b.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (nameA && nameB && nameA === nameB) {
+            if (idA && idB && idA !== idB) return false;
+            return true;
+        }
+        return false;
+    }
+
+    function buildSameAsOptionsHtml(dirs, reps, currentSameAsId, { includeReps = false, compact = false } = {}) {
+        const dirList = Array.isArray(dirs) ? dirs : [];
+        const repList = includeReps && Array.isArray(reps) ? reps : [];
+
+        let resolvedSelectedId = currentSameAsId || '';
+        if (resolvedSelectedId && repList.length) {
+            const selectedRep = repList.find(r => r.id === resolvedSelectedId);
+            if (selectedRep) {
+                const matchedDir = dirList.find(d => isSamePersonIdentity(selectedRep, d));
+                if (matchedDir) resolvedSelectedId = matchedDir.id;
+            }
+        }
+
+        const dirOpts = [];
+        const uniqueDirs = [];
+        for (const d of dirList) {
+            if (uniqueDirs.some(existing => isSamePersonIdentity(existing, d))) continue;
+            uniqueDirs.push(d);
+            const label = compact
+                ? esc(d.fullName || slotLabel(d))
+                : `${esc(slotLabel(d))}${d.fullName ? ' (' + esc(d.fullName) + ')' : ''}`;
+            dirOpts.push(`<option value="${esc(d.id)}" ${resolvedSelectedId === d.id ? 'selected' : ''}>${label}</option>`);
+        }
+
+        const repOpts = [];
+        const uniqueReps = [];
+        repList.forEach((r, ri) => {
+            if (uniqueDirs.some(d => isSamePersonIdentity(r, d))) return;
+            if (uniqueReps.some(existing => isSamePersonIdentity(existing, r))) return;
+            uniqueReps.push(r);
+            const prefix = compact ? `Auth Rep ${ri + 1}` : `Authorized Rep ${ri + 1}`;
+            const label = `${prefix}${r.fullName ? ' (' + esc(r.fullName) + ')' : ''}`;
+            repOpts.push(`<option value="${esc(r.id)}" ${resolvedSelectedId === r.id ? 'selected' : ''}>${label}</option>`);
+        });
+
+        return dirOpts.join('') + repOpts.join('');
+    }
+
     function makeAuthRep(parentId, index, overrides = {}) {
         return {
             id: `${parentId}_auth_rep_${index}_${Date.now()}`,
@@ -959,23 +1014,59 @@
         }
     }
 
-    function syncSubmitLoadingOverlay(show) {
+    let _submitPctTimer = null;
+    let _submitCurrentPct = 10;
+
+    function updateSubmitLoadingProgress(pct, subText) {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        _submitCurrentPct = clamped;
+        const pctEl = document.getElementById('sc-kyc-submit-pct');
+        const barEl = document.getElementById('sc-kyc-submit-bar');
+        const subEl = document.getElementById('sc-kyc-submit-sub');
+        if (pctEl) pctEl.textContent = `${clamped}%`;
+        if (barEl) {
+            barEl.style.width = `${clamped}%`;
+            if (clamped >= 100) barEl.style.background = 'linear-gradient(90deg,#059669,#10b981)';
+        }
+        if (subText && subEl) subEl.textContent = subText;
+    }
+
+    function stopSubmitProgressTimer() {
+        if (_submitPctTimer) {
+            clearInterval(_submitPctTimer);
+            _submitPctTimer = null;
+        }
+    }
+
+    function syncSubmitLoadingOverlay(show, initialPct = 10) {
         const existing = document.getElementById('sc-kyc-submit-overlay');
         if (!show) {
+            stopSubmitProgressTimer();
             if (existing) existing.remove();
             return;
         }
-        if (existing) return;
+        if (existing) {
+            updateSubmitLoadingProgress(initialPct);
+            return;
+        }
+        _submitCurrentPct = initialPct;
         const el = document.createElement('div');
         el.id = 'sc-kyc-submit-overlay';
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-modal', 'true');
         el.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
         el.innerHTML = `
-            <div style="background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 60px rgba(15,23,42,0.28);max-width:400px;width:100%;padding:30px 26px;text-align:center;font-family:'Plus Jakarta Sans','Inter',sans-serif;">
+            <div style="background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;box-shadow:0 24px 60px rgba(15,23,42,0.28);max-width:410px;width:100%;padding:28px 26px;text-align:center;font-family:'Plus Jakarta Sans','Inter',sans-serif;">
                 <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:50%;border:4px solid #dbeafe;border-top-color:#2563eb;" class="sc-spin"></div>
                 <h3 style="margin:0 0 6px;font-size:16.5px;font-weight:800;color:#0f172a;">Submitting your application...</h3>
-                <p style="margin:0;font-size:12.5px;color:#64748b;line-height:1.55;">Please wait while we securely save your details and confirm with Smartcosec.</p>
+                <p id="sc-kyc-submit-sub" style="margin:0 0 16px;font-size:12.5px;color:#64748b;line-height:1.55;">Please wait while we securely save your details and confirm with Smartcosec.</p>
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+                    <span style="font-weight:600;color:#475569;">Submission Progress</span>
+                    <strong id="sc-kyc-submit-pct" class="sc-kyc-mono" style="font-size:13.5px;font-weight:800;color:#1d4ed8;">${initialPct}%</strong>
+                </div>
+                <div style="width:100%;height:10px;background:#e2e8f0;border-radius:9999px;overflow:hidden;">
+                    <div id="sc-kyc-submit-bar" style="width:${initialPct}%;height:100%;background:linear-gradient(90deg,#2563eb,#3b82f6);border-radius:9999px;transition:width 0.25s ease;"></div>
+                </div>
             </div>
         `;
         document.body.appendChild(el);
@@ -1276,6 +1367,7 @@
             const target = resolveTarget(w, pathStr);
             if (!target || !target.get()) return;
             const rec = { ...target.get(), [field]: val };
+            if (field === 'nationality') rec._countryEdited = true;
             syncFormattedAddrAndPhone(rec);
 
             // Handle director isController auto-link with Step 6 Controllers
@@ -1469,17 +1561,27 @@
                 return;
             }
             const dirs = w.data.directors || [];
+            let canonicalId = sourceId;
             let src = dirs.find(d => d.id === sourceId);
             if (!src) {
                 for (const sh of (w.data.shareholders || [])) {
                     const rep = getAuthReps(sh).find(r => r.id === sourceId);
-                    if (rep) { src = rep; break; }
+                    if (rep) {
+                        const matchingDir = dirs.find(d => isSamePersonIdentity(rep, d));
+                        if (matchingDir) {
+                            src = matchingDir;
+                            canonicalId = matchingDir.id;
+                        } else {
+                            src = rep;
+                        }
+                        break;
+                    }
                 }
             }
             if (!src) return;
             const updated = {
                 ...rec,
-                sameAsDirectorId: sourceId,
+                sameAsDirectorId: canonicalId,
                 sameAsSourceName: src.fullName || src.name || slotLabel(src),
                 idDocFileName: src.idDocFileName,
                 idDocMimeType: src.idDocMimeType,
@@ -2217,8 +2319,6 @@
         ];
         const backText = backLabels[curIdx] || 'Back';
 
-        const pct = calcOnboardingProgress(w);
-
         return `
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
                 <button type="button" onclick="wizard.prevStep2SubStep()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#64748b;background:none;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-family:inherit;" onmouseover="this.style.background='#f1f5f9';this.style.color='#0f172a';" onmouseout="this.style.background='none';this.style.color='#64748b';">
@@ -2228,17 +2328,6 @@
                 <span style="font-size:12px;font-weight:500;color:#64748b;">
                     Client KYC &amp; Onboarding · <strong style="color:#0f172a;font-weight:700;" class="sc-kyc-mono">${esc(companyName)}</strong>
                 </span>
-            </div>
-
-            <!-- Onboarding Completion Progress Bar -->
-            <div style="width:100%;max-width:960px;margin:0 auto 12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 16px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px;">
-                    <span style="font-weight:700;color:#475569;">Onboarding Completion Progress</span>
-                    <strong data-ob-progress-label class="sc-kyc-mono" style="font-size:12.5px;font-weight:800;color:${pct >= 100 ? '#047857' : '#1d4ed8'};">${pct}% Completed</strong>
-                </div>
-                <div style="width:100%;height:8px;background:#e2e8f0;border-radius:9999px;overflow:hidden;">
-                    <div data-ob-progress-fill style="width:${pct}%;height:100%;background:${pct >= 100 ? '#059669' : '#2563eb'};border-radius:9999px;transition:width 0.3s ease;"></div>
-                </div>
             </div>
 
             <!-- Screenshot Horizontal Bar Line -->
@@ -2610,7 +2699,7 @@
                     </div>
                     <div>
                         <label class="sc-kyc-label">${isCorp ? 'Country / Jurisdiction of Incorporation' : 'Nationality'}</label>
-                        <input type="text" class="sc-kyc-input" data-kyc-focus="${pathStr}:nationality" value="${esc(rec.nationality || '')}" placeholder="${isLocal || isCorp ? 'Singaporean' : 'United States'}" oninput="kycV2.updateField('${pathStr}', 'nationality', this.value, false)">
+                        <input type="text" class="sc-kyc-input" data-kyc-focus="${pathStr}:nationality" value="${esc(rec.nationality || '')}" placeholder="${isLocal ? 'Singaporean' : (isCorp ? 'e.g. Singapore / United States' : 'United States')}" oninput="kycV2.updateField('${pathStr}', 'nationality', this.value, false)">
                     </div>
                     <div>
                         <label class="sc-kyc-label">${isCorp ? 'Date of Incorporation' : 'Date of Birth'}</label>
@@ -2646,7 +2735,7 @@
                     </div>
                     <div>
                         <label class="sc-kyc-label">Country</label>
-                        <input type="text" class="sc-kyc-input" data-kyc-focus="${pathStr}:addressCountry" value="${esc(rec.addressCountry || '')}" placeholder="${isLocal || isCorp ? 'Singapore' : 'United States'}" oninput="kycV2.updateField('${pathStr}', 'addressCountry', this.value, false)">
+                        <input type="text" class="sc-kyc-input" data-kyc-focus="${pathStr}:addressCountry" value="${esc(rec.addressCountry || '')}" placeholder="${isLocal ? 'Singapore' : (isCorp ? 'e.g. Singapore / United States' : 'United States')}" oninput="kycV2.updateField('${pathStr}', 'addressCountry', this.value, false)">
                     </div>
                 </div>
             </div>
@@ -2684,7 +2773,7 @@
                                                 ${dirs.length ? `
                                                     <select class="sc-kyc-select" style="width:auto;font-size:11.5px;padding:6px 10px;" onchange="kycV2.copyFromPerson('${repPath}', this.value)">
                                                         <option value="">Same As (Select Director)...</option>
-                                                        ${dirs.map(d => `<option value="${esc(d.id)}" ${rep.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(slotLabel(d))}${d.fullName ? ' (' + esc(d.fullName) + ')' : ''}</option>`).join('')}
+                                                        ${buildSameAsOptionsHtml(dirs, [], rep.sameAsDirectorId, { includeReps: false, compact: false })}
                                                     </select>
                                                 ` : ''}
                                                 ${reps.length > 1 ? `<button type="button" onclick="kycV2.removeAuthRep(${shIdx}, ${rIdx})" style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:11.5px;font-weight:600;color:#e11d48;background:#fff1f2;border:1px solid #fecdd3;border-radius:7px;cursor:pointer;font-family:inherit;">${SVG.trash}<span>Remove</span></button>` : ''}
@@ -2792,9 +2881,8 @@
                                                 ` : ''}
                                                 ${!uIsCorp && (dirs.length > 0 || reps.length > 0) ? `
                                                     <select class="sc-kyc-select" style="width:auto;font-size:11.5px;padding:6px 10px;" onchange="kycV2.copyFromPerson('${uPath}', this.value)">
-                                                        <option value="">Copy from Director or Auth Rep...</option>
-                                                        ${dirs.map(d => `<option value="${esc(d.id)}" ${u.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(slotLabel(d))}${d.fullName ? ' (' + esc(d.fullName) + ')' : ''}</option>`).join('')}
-                                                        ${reps.map((r, ri) => `<option value="${esc(r.id)}" ${u.sameAsDirectorId === r.id ? 'selected' : ''}>Authorized Rep ${ri + 1}${r.fullName ? ' (' + esc(r.fullName) + ')' : ''}</option>`).join('')}
+                                                        <option value="">Same As (Director or Auth Rep)...</option>
+                                                        ${buildSameAsOptionsHtml(dirs, reps, u.sameAsDirectorId, { includeReps: true, compact: false })}
                                                     </select>
                                                 ` : ''}
                                                 ${ubos.length > 1 ? `<button type="button" onclick="kycV2.removeUbo(${shIdx}, ${isCorporateEntityUbo ? uboIdx : uIdx2}, ${isCorporateEntityUbo ? uIdx2 : 'null'})" style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:11.5px;font-weight:600;color:#e11d48;background:#fff1f2;border:1px solid #fecdd3;border-radius:7px;cursor:pointer;font-family:inherit;">${SVG.trash}<span>Remove</span></button>` : ''}
@@ -3336,7 +3424,7 @@
                                 <div style="display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-bottom:4px;">${SVG.copy}<span>Same As</span></div>
                                 <select class="sc-kyc-select" style="font-size:11.5px;padding:5px 8px;background:#f8fafc;" onchange="kycV2.copyFromPerson('${pathStr}', this.value)">
                                     <option value="">Same As (Select Director)...</option>
-                                    ${dirs.map(d => `<option value="${esc(d.id)}" ${sh.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
+                                    ${buildSameAsOptionsHtml(dirs, [], sh.sameAsDirectorId, { includeReps: false, compact: true })}
                                 </select>
                             </div>
                         ` : ''}
@@ -3398,7 +3486,7 @@
                                     <div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0;">
                                         <select class="sc-kyc-select" style="font-size:11px;padding:4px 8px;" onchange="kycV2.copyFromPerson('${repPath}', this.value)">
                                             <option value="">Same As (Select Director)...</option>
-                                            ${dirs.map(d => `<option value="${esc(d.id)}" ${rep.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
+                                            ${buildSameAsOptionsHtml(dirs, [], rep.sameAsDirectorId, { includeReps: false, compact: true })}
                                         </select>
                                     </div>
                                 ` : ''}
@@ -3453,8 +3541,7 @@
                                     <div style="margin-top:8px;padding-top:6px;border-top:1px solid #fde68a;">
                                         <select class="sc-kyc-select" style="font-size:11px;padding:4px 8px;" onchange="kycV2.copyFromPerson('${uPath}', this.value)">
                                             <option value="">Same As (Director or Auth Rep)...</option>
-                                            ${dirs.map(d => `<option value="${esc(d.id)}" ${u.sameAsDirectorId === d.id ? 'selected' : ''}>${esc(d.fullName || slotLabel(d))}</option>`).join('')}
-                                            ${reps.map((r, ri) => `<option value="${esc(r.id)}" ${u.sameAsDirectorId === r.id ? 'selected' : ''}>Auth Rep ${ri + 1}${r.fullName ? ' (' + esc(r.fullName) + ')' : ''}</option>`).join('')}
+                                            ${buildSameAsOptionsHtml(dirs, reps, u.sameAsDirectorId, { includeReps: true, compact: true })}
                                         </select>
                                     </div>
                                 ` : ''}
@@ -4186,21 +4273,21 @@
             if (subLocalDirs > 0) dirSummaryParts.push(`${subLocalDirs} Local Resident${subLocalDirs === 1 ? '' : 's'}`);
             if (subForeignDirs > 0) dirSummaryParts.push(`${subForeignDirs} Foreign Resident${subForeignDirs === 1 ? '' : 's'}`);
             return `
-                <div style="max-width:800px;margin:0 auto;display:flex;flex-direction:column;gap:20px;">
+                <div id="sc-kyc-submitted-status" style="max-width:800px;margin:0 auto;display:flex;flex-direction:column;gap:20px;">
                     <div class="sc-kyc-card" style="text-align:center;padding:34px 28px;border-radius:22px;border-color:#a7f3d0;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 45%);">
                         <div style="width:64px;height:64px;border-radius:18px;background:#059669;color:#ffffff;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;box-shadow:0 10px 24px rgba(5,150,105,0.24);">
                             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </div>
                         <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:9999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:10px;">100% Completed · Submitted</div>
-                        <h2 style="margin:0 0 10px;font-size:26px;font-weight:800;color:#0f172a;">Application Successfully Submitted to Smartcosec</h2>
+                        <h2 style="margin:0 0 10px;font-size:26px;font-weight:800;color:#0f172a;">Application Submitted Globalisor</h2>
                         <p style="margin:0 auto 10px;max-width:560px;font-size:13.5px;color:#334155;line-height:1.6;">
-                            Thank you. Your incorporation KYC details and supporting documents for <strong style="color:#0f172a;">${esc(companyName)}</strong> have been securely submitted to <strong>Smartcosec</strong>.
+                            Thank you. Your incorporation KYC details and supporting documents for <strong style="color:#0f172a;">${esc(companyName)}</strong> have been securely submitted <strong>Globalisor</strong>.
                         </p>
 
                         <div style="max-width:560px;margin:18px auto 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 20px;text-align:left;font-size:12px;">
                             <div style="display:flex;justify-content:space-between;gap:8px;padding-bottom:8px;">
                                 <span style="color:#64748b;">Submission Status:</span>
-                                <strong style="color:#047857;">Submitted to Smartcosec — Compliance Review</strong>
+                                <strong style="color:#047857;">Submitted Globalisor — Compliance Review</strong>
                             </div>
                             <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #e2e8f0;">
                                 <span style="color:#64748b;">Company Name:</span>
@@ -4223,73 +4310,22 @@
 
                     <div class="sc-kyc-card" style="display:flex;flex-direction:column;gap:14px;">
                         <h3 style="margin:0;font-size:15px;font-weight:800;color:#0f172a;">Next Steps</h3>
-                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;font-size:12px;">
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:12px;">
                             <div style="padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;">
-                                <div style="font-weight:800;color:#1d4ed8;margin-bottom:4px;">1. Smartcosec KYC Verification</div>
-                                <div style="color:#334155;line-height:1.5;">Our corporate secretarial specialists review your submitted officer records, passports/IDs, and shareholding details.</div>
+                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;">
+                                    <span style="font-weight:800;color:#0f172a;">Officer Identity &amp; KYC Verification</span>
+                                    <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:9999px;background:#1d4ed8;color:#ffffff;font-size:9.5px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;">YOU ARE HERE</span>
+                                </div>
+                                <div style="color:#334155;line-height:1.5;">Through the secure link, you will be able to provide the required Know Your Customer (KYC) information and supporting documents for the proposed officers and shareholders.</div>
                             </div>
                             <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
-                                <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">2. E-Signing &amp; Fee Confirmation</div>
-                                <div style="color:#475569;line-height:1.5;">Once verified, statutory incorporation documents (Form 45 &amp; Constitution) and your invoice will be sent for digital signature.</div>
+                                <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">Name Reservation, Documents &amp; Digital Signing</div>
+                                <div style="color:#475569;line-height:1.5;">After we receive your KYC information, we will reserve your company name with ACRA, prepare your incorporation documents and send them to you for digital signature.</div>
                             </div>
                             <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
-                                <div style="font-weight:800;color:#0f172a;margin-bottom:4px;">3. ACRA Incorporation Filing</div>
-                                <div style="color:#475569;line-height:1.5;">Smartcosec lodges the incorporation with ACRA and delivers your Certificate of Incorporation and Business Profile.</div>
+                                <div style="font-weight:800;color:#0f172a;margin-bottom:6px;">ACRA Registration, UEN, BizFile &amp; Constitution</div>
+                                <div style="color:#475569;line-height:1.5;">Once the signed documents are received, we will register your company with ACRA and provide you with your Unique Entity Number (UEN), BizFile and company constitution.</div>
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="sc-kyc-card" style="display:flex;flex-direction:column;gap:14px;">
-                        <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
-                            <h3 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;">Filed Officers &amp; Share Capital Summary</h3>
-                            <button type="button" onclick="window.print()" style="display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:#2563eb;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">
-                                ${SVG.printer}<span>Print Summary</span>
-                            </button>
-                        </div>
-
-                        ${(alt1 || alt2) ? `
-                            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:16px;font-size:12px;">
-                                <span>1st Choice: <strong class="sc-kyc-mono">${esc(companyName)}</strong></span>
-                                ${alt1 ? `<span>2nd Choice: <strong class="sc-kyc-mono">${esc(alt1)} ${esc(suffix)}</strong></span>` : ''}
-                                ${alt2 ? `<span>3rd Choice: <strong class="sc-kyc-mono">${esc(alt2)} ${esc(suffix)}</strong></span>` : ''}
-                            </div>
-                        ` : ''}
-
-                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:12px;">
-                            <div>
-                                <span style="color:#64748b;">Issued &amp; Paid-Up Share Capital:</span>
-                                <strong class="sc-kyc-mono" style="color:#0f172a;margin-left:4px;">${esc(cap.currency)} ${fmtMoney(cap.totalAmount)}</strong>
-                                ${cap.ordOn ? `<span class="sc-kyc-mono" style="color:#475569;"> · ${fmtIntOrDec(cap.ordShares)} Ordinary</span>` : ''}
-                                ${cap.prefOn ? `<span class="sc-kyc-mono" style="color:#475569;"> · ${fmtIntOrDec(cap.prefShares)} Preference</span>` : ''}
-                            </div>
-                            <div>
-                                <span style="color:#64748b;">First FYE:</span>
-                                <strong class="sc-kyc-mono" style="color:#0f172a;">${esc(fyeOpt?.displayLabel || '—')}</strong>
-                                <span style="color:#64748b;">(Recurring ${esc(fyeOpt?.recurringLabel || '—')})</span>
-                            </div>
-                        </div>
-
-                        <div style="font-size:12px;">
-                            ${dirs.map(dir => `
-                                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;">
-                                    <div>
-                                        <strong style="color:#0f172a;">${esc(dir.fullName || 'Director')}</strong>
-                                        <span style="color:#64748b;margin-left:6px;">(${esc(slotLabel(dir))})</span>
-                                        <div style="color:#64748b;margin-top:2px;">${esc(dir.idType)} ${esc(dir.idNumber || '—')} · ${esc(dir.email || '—')} · ${esc(dir.phoneCountryCode || '+65')} ${esc(dir.phoneNumber || '—')}</div>
-                                    </div>
-                                    <span style="color:#047857;font-weight:700;">✓ Verified</span>
-                                </div>
-                            `).join('')}
-                            ${shs.map(sh => `
-                                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;">
-                                    <div>
-                                        <strong style="color:#0f172a;">${esc(sh.fullName || 'Shareholder')}</strong>
-                                        <span style="color:#64748b;margin-left:6px;">(${esc(slotLabel(sh))} · ${esc(formatShareholderAllocLabel(sh, cap))})</span>
-                                        <div style="color:#64748b;margin-top:2px;">${esc(sh.idType)} ${esc(sh.idNumber || '—')} · ${esc(formatAddress(sh))}</div>
-                                    </div>
-                                    <span style="color:#047857;font-weight:700;">✓ Verified</span>
-                                </div>
-                            `).join('')}
                         </div>
                     </div>
 
@@ -4678,6 +4714,11 @@
 
         const isCorp = slotType === 'corporate_shareholder' || s.slotType === 'corporate_shareholder' || s.type === 'corporate';
         const inferredIdType = s.idType === 'local' ? 'NRIC' : (s.idType === 'foreign' ? 'Passport' : (s.idType || (isCorp ? 'UEN / Reg No' : (slotType === 'local_director' ? 'NRIC' : 'Passport'))));
+        const rawNat = s.nationality || s.countryOfIncorporation || s.regPlace || s.nation || '';
+        const hasCorpEntityData = Boolean((s.fullName || s.companyName || s.name || s.idNumber || s.uen || s.regNum || s.idDocFileName || '').trim() || s._countryEdited);
+        const resolvedNat = isCorp
+            ? ((!hasCorpEntityData && /^singapore(an)?$/i.test(String(rawNat).trim())) ? '' : rawNat)
+            : (rawNat || (slotType === 'local_director' ? 'Singaporean' : ''));
 
         return syncFormattedAddrAndPhone({
             ...s,
@@ -4690,7 +4731,7 @@
             fullName: s.fullName || s.companyName || s.name || '',
             idType: inferredIdType,
             idNumber: s.idNumber || s.uen || s.regNum || s.idNum || '',
-            nationality: s.nationality || s.countryOfIncorporation || s.regPlace || s.nation || (slotType === 'local_director' ? 'Singaporean' : ''),
+            nationality: resolvedNat,
             dateOfBirth: s.dateOfBirth || s.dateOfIncorporation || s.regDate || s.dob || '',
             expiryDate: s.expiryDate || s.passportExpiry || '',
             ...addrSplit,
@@ -5054,11 +5095,42 @@
                     </div>
                 ` : '');
 
-                const prevH = container.offsetHeight;
+                const stateKey = `${adapter.data.step2SubStepIndex || 0}:${uiState.submittedView ? 'sub' : 'edit'}`;
+                const sameView = stateKey === portalState._lastStateKey;
+                portalState._lastStateKey = stateKey;
+                const prevH = sameView ? container.offsetHeight : 0;
                 if (prevH > 0) container.style.minHeight = prevH + 'px';
+                else container.style.minHeight = '';
                 container.innerHTML = window.renderStep2V2(adapter, {}, bannerHtml);
-                restoreFocus();
+                if (sameView) restoreFocus();
                 requestAnimationFrame(() => { container.style.minHeight = ''; });
+            },
+            scrollTopImmediate() {
+                const doScroll = () => {
+                    try {
+                        if (document.activeElement && document.activeElement.tagName === 'BUTTON' && typeof document.activeElement.blur === 'function') {
+                            document.activeElement.blur();
+                        }
+                    } catch (_) {}
+                    try { window.scrollTo({ top: 0, left: 0, behavior: 'auto' }); } catch (_) { window.scrollTo(0, 0); }
+                    if (document.documentElement) document.documentElement.scrollTop = 0;
+                    if (document.body) document.body.scrollTop = 0;
+                    let el = container;
+                    while (el && el !== document.body) {
+                        if (el.scrollTop > 0) el.scrollTop = 0;
+                        el = el.parentElement;
+                    }
+                    const topEl = document.getElementById('sc-kyc-submitted-status') || document.getElementById('global-header');
+                    if (topEl && topEl.id === 'sc-kyc-submitted-status') {
+                        const rect = topEl.getBoundingClientRect();
+                        if (rect.top < 0 || rect.top > 260) {
+                            topEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+                        }
+                    }
+                };
+                doScroll();
+                requestAnimationFrame(doScroll);
+                setTimeout(doScroll, 60);
             },
             save(immediate = false) {
                 portalState._v2Dirty = true;
@@ -5136,7 +5208,19 @@
                 }
                 uiState.isSubmitting = true;
                 uiState.submitError = null;
-                syncSubmitLoadingOverlay(true);
+                syncSubmitLoadingOverlay(true, 10);
+                stopSubmitProgressTimer();
+                _submitPctTimer = setInterval(() => {
+                    if (_submitCurrentPct < 90) {
+                        const nextPct = Math.min(90, _submitCurrentPct + 10);
+                        const msg = nextPct <= 30
+                            ? 'Validating officer & shareholder records...'
+                            : nextPct <= 60
+                            ? 'Uploading & linking KYC verification dossier...'
+                            : 'Finalizing submission with Smartcosec...';
+                        updateSubmitLoadingProgress(nextPct, msg);
+                    }
+                }, 140);
                 this.render();
 
                 const now = new Date();
@@ -5149,6 +5233,15 @@
 
                 try {
                     const requests = [];
+                    let completedCount = 0;
+                    const bumpRealProgress = () => {
+                        completedCount += 1;
+                        if (!requests.length) return;
+                        const mapped = Math.min(90, 10 + Math.floor((completedCount / requests.length) * 80 / 10) * 10);
+                        if (mapped > _submitCurrentPct) {
+                            updateSubmitLoadingProgress(mapped);
+                        }
+                    };
                     if (portalState.onboardingId) {
                         built.steps.forEach(st => {
                             requests.push(
@@ -5156,7 +5249,10 @@
                                     method: 'PATCH',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ data: st.data, status: 'submitted' })
-                                }).then(r => ({ kind: 'step', ok: r.ok, status: r.status }))
+                                }).then(r => {
+                                    bumpRealProgress();
+                                    return { kind: 'step', ok: r.ok, status: r.status };
+                                })
                             );
                         });
                         requests.push(
@@ -5169,6 +5265,7 @@
                                     const errBody = await r.json().catch(() => ({}));
                                     throw new Error(errBody.message || errBody.error || `Server error (${r.status})`);
                                 }
+                                bumpRealProgress();
                                 return { kind: 'submit', data: await r.json().catch(() => ({})) };
                             })
                         );
@@ -5185,19 +5282,24 @@
                                 if (!r.ok && !portalState.onboardingId) {
                                     throw new Error(`Submission failed (${r.status})`);
                                 }
+                                bumpRealProgress();
                                 return { kind: 'kyc_submit', ok: r.ok };
                             })
                         );
                     }
 
                     await Promise.all(requests);
+                    stopSubmitProgressTimer();
+                    updateSubmitLoadingProgress(100, 'Application submitted successfully!');
+                    await new Promise(r => setTimeout(r, 250));
                     syncSubmitLoadingOverlay(false);
                     uiState.isSubmitting = false;
                     uiState.submitError = null;
                     uiState.submittedView = true;
                     this.render();
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.scrollTopImmediate();
                 } catch (err) {
+                    stopSubmitProgressTimer();
                     syncSubmitLoadingOverlay(false);
                     uiState.isSubmitting = false;
                     uiState.submitError = (err && err.message) ? err.message : 'Unable to submit your application. Please try again.';
@@ -5208,5 +5310,446 @@
 
         window.wizard = adapter;
         adapter.render();
+    };
+
+    // --- READ-ONLY "REVIEW YOUR DETAILS" RENDERER FOR ADMIN & STAFF PORTALS ---
+    window.renderOnboardingReviewDetailsHtml = function (appOrData) {
+        ensureStyles();
+        const isAppWrapper = appOrData && typeof appOrData === 'object' && ('data' in appOrData || 'applicationReferenceNo' in appOrData || 'business' in appOrData);
+        const app = isAppWrapper ? appOrData : { data: appOrData || {} };
+        const raw = (app.data && typeof app.data === 'object') ? app.data : (appOrData || {});
+
+        const rawDirs = Array.isArray(raw.directorKycRecords) && raw.directorKycRecords.length > 0
+            ? raw.directorKycRecords
+            : (Array.isArray(raw.directors) ? raw.directors : []);
+        const rawShs = Array.isArray(raw.shareholderKycRecords) && raw.shareholderKycRecords.length > 0
+            ? raw.shareholderKycRecords
+            : (Array.isArray(raw.shareholders) ? raw.shareholders : []);
+
+        const dirs = rawDirs.map((d, idx) => hydrateRecordFromSource(
+            d,
+            d.id || ((d.slotType === 'local_director' || d.type === 'local' || d.source === 'local') ? `local_director_${idx + 1}` : `foreign_director_${idx + 1}`),
+            d.slotType || ((d.type === 'foreign' || d.source === 'foreign' || d.isForeign) ? 'foreign_director' : 'local_director'),
+            d.slotIndex || (idx + 1)
+        ));
+        const shs = rawShs.map((s, idx) => {
+            const isCorp = s.slotType === 'corporate_shareholder' || s.type === 'corporate' || s.idType === 'corp';
+            return hydrateRecordFromSource(
+                s,
+                s.id || (isCorp ? `corporate_shareholder_${idx + 1}` : `individual_shareholder_${idx + 1}`),
+                s.slotType || (isCorp ? 'corporate_shareholder' : 'individual_shareholder'),
+                s.slotIndex || (idx + 1),
+                0
+            );
+        });
+
+        const storedCap = raw.shareCapital || raw.capital || {};
+        const capCurrency = storedCap.currency || 'SGD';
+        const capClass = storedCap.shareClass || 'Ordinary';
+        const ordSharesVal = Number(storedCap.ordinaryShares ?? storedCap.totalShares ?? storedCap.shares ?? storedCap.numShares ?? 0) || 0;
+        const ordAmountVal = Number(storedCap.ordinaryAmount ?? storedCap.totalAmount ?? storedCap.issuedCapital ?? storedCap.issued ?? storedCap.amount ?? 0) || 0;
+        const prefSharesVal = Number(storedCap.preferenceShares ?? storedCap.preferenceNumberOfShares ?? 0) || 0;
+        const prefAmountVal = Number(storedCap.preferenceAmount ?? storedCap.preferenceIssuedCapital ?? 0) || 0;
+        const synthOrdShares = (capClass === 'Ordinary & Preference' && storedCap.ordinaryShares == null && storedCap.totalShares != null)
+            ? Math.max(0, ordSharesVal - prefSharesVal)
+            : ordSharesVal;
+        const synthOrdAmount = (capClass === 'Ordinary & Preference' && storedCap.ordinaryAmount == null && storedCap.totalAmount != null)
+            ? Math.max(0, ordAmountVal - prefAmountVal)
+            : ordAmountVal;
+
+        const w = {
+            isPortalAdapter: true,
+            data: {
+                ...raw,
+                companyName: (Array.isArray(raw.names) && raw.names[0]) || raw.companyName || app.business || '—',
+                names: Array.isArray(raw.names) && raw.names.length ? raw.names : [raw.companyName || app.business || '—'],
+                directors: dirs,
+                shareholders: shs,
+                shareCapital: {
+                    currency: capCurrency,
+                    shareClass: capClass,
+                    totalShares: capClass === 'Preference' ? 0 : synthOrdShares,
+                    totalAmount: capClass === 'Preference' ? 0 : synthOrdAmount,
+                    preferenceShares: prefSharesVal,
+                    preferenceAmount: prefAmountVal
+                },
+                capital: {
+                    currency: capCurrency,
+                    shareClass: capClass,
+                    shares: ordSharesVal + (capClass === 'Ordinary & Preference' && storedCap.ordinaryShares != null ? prefSharesVal : 0),
+                    amount: ordAmountVal + (capClass === 'Ordinary & Preference' && storedCap.ordinaryAmount != null ? prefAmountVal : 0)
+                },
+                financialYearEnd: raw.financialYearEnd || raw.fyeDate || '',
+                fyeDate: raw.fyeDate || raw.financialYearEnd || '',
+                submissionDate: raw.submissionDate || (app.createdAt ? new Date(app.createdAt).toISOString().split('T')[0] : ''),
+                hasNomineeShareholders: Boolean(raw.hasNomineeShareholders),
+                nomineeShareholderEntries: Array.isArray(raw.nomineeShareholderEntries) ? raw.nomineeShareholderEntries : [],
+                hasAdditionalControllers: Boolean(raw.hasAdditionalControllers),
+                additionalControllers: Array.isArray(raw.additionalControllers) ? raw.additionalControllers : [],
+                needNomineeDirector: Boolean(raw.needNomineeDirector ?? dirs.filter(d => d.slotType === 'local_director').length === 0)
+            }
+        };
+
+        const d = w.data;
+        const suffix = getEntitySuffix(d.entityType, d.jurisdiction);
+        let companyName = (d.names && d.names[0]) ? String(d.names[0]).trim() : (d.companyName || '—');
+        if (companyName !== '—' && suffix && !companyName.toLowerCase().includes(suffix.toLowerCase())) {
+            companyName = `${companyName} ${suffix}`.trim();
+        }
+        const alt1 = (d.alternativeCompanyName1 || (Array.isArray(d.names) && d.names[1]) || '').trim();
+        const alt2 = (d.alternativeCompanyName2 || (Array.isArray(d.names) && d.names[2]) || '').trim();
+
+        const counts = getCounts(w);
+        const cap = getShareCapitalState(w);
+        const ordTotalPct = round2(shs.reduce((s, x) => s + (Number(x.sharePercentage != null ? x.sharePercentage : x.sharePercent) || 0), 0));
+        const prefTotalPct = round2(shs.reduce((s, x) => s + (Number(x.preferenceSharePercentage) || 0), 0));
+        const capValid = !!cap.currency && (!cap.ordOn || (cap.ordShares > 0 && cap.ordAmount > 0)) && (!cap.prefOn || (cap.prefShares > 0 && cap.prefAmount > 0)) && cap.totalShares > 0 && cap.totalAmount > 0;
+        const allocValid = (!cap.ordOn || ordTotalPct === 100) && (!cap.prefOn || prefTotalPct === 100);
+
+        const dirDone = dirs.filter(x => isRecordComplete(x, false)).length;
+        const shDone = shs.filter(x => isRecordComplete(x, true, cap.shareClass)).length;
+        const dirsAllOk = dirs.length > 0 && dirDone === dirs.length;
+
+        const hasNom = !!d.hasNomineeShareholders;
+        const nomEntries = d.nomineeShareholderEntries || [];
+        const nomAllOk = !hasNom || (nomEntries.length > 0 && nomEntries.every(e => isNomineeEntryValid(e, shs)));
+
+        const startDate = parseStartDate(d.submissionDate);
+        const fyeOpts = getValidFyeOptions(startDate);
+        const fyeIso = d.financialYearEnd || d.fyeDate || '';
+        const fyeOpt = fyeOpts.find(o => o.isoDate === fyeIso) || (fyeIso ? null : fyeOpts[0]);
+        let fyeDisplay = fyeOpt?.displayLabel || 'Not selected';
+        let fyeRecurring = fyeOpt?.recurringLabel || '—';
+        let fyeDuration = fyeOpt?.durationText || '—';
+        if (!fyeOpt && fyeIso) {
+            const parsedFye = parseStartDate(fyeIso);
+            fyeDisplay = fmtDisplayDate(parsedFye);
+            fyeRecurring = `${parsedFye.getDate()} ${FULL_MONTHS[parsedFye.getMonth()]}`;
+            fyeDuration = calcDuration(startDate, parsedFye).text;
+        }
+
+        const autoCtrls = getQualifyingAutoControllers(w);
+        const hasAdd = !!d.hasAdditionalControllers;
+        const addCtrls = d.additionalControllers || [];
+        const totalCtrls = autoCtrls.length + (hasAdd ? addCtrls.length : 0);
+
+        const confirmed = Boolean(d.declaration?.confirmed || raw.declarationConfirmed || d.kycSubmittedAt || app.onboardingStatus === 'submitted');
+        const dirBreakdown = [
+            counts.localDirs > 0 ? `${counts.localDirs} Local Resident${counts.localDirs === 1 ? '' : 's'}` : '',
+            counts.foreignDirs > 0 ? `${counts.foreignDirs} Foreign Director${counts.foreignDirs === 1 ? '' : 's'}` : ''
+        ].filter(Boolean).join(' · ') || 'No directors';
+        const shBreakdown = [
+            counts.indShs > 0 ? `${counts.indShs} Individual` : '',
+            counts.corpShs > 0 ? `${counts.corpShs} Corporate` : ''
+        ].filter(Boolean).join(' · ') || 'No shareholders';
+
+        const renderDocStatusPills = (rec, isCorp) => {
+            const pills = [];
+            if (isCorp) {
+                pills.push(`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:${rec.idDocFileName ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0' : '#f8fafc;color:#64748b;border:1px solid #e2e8f0'}">COI / BizFile: ${esc(rec.idDocFileName || 'Pending')}</span>`);
+                pills.push(`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:${rec.maDocFileName ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0' : '#f8fafc;color:#64748b;border:1px solid #e2e8f0'}">M&amp;A: ${esc(rec.maDocFileName || 'Pending')}</span>`);
+                pills.push(`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:${rec.ownershipChartFileName ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0' : '#f8fafc;color:#64748b;border:1px solid #e2e8f0'}">Ownership Chart: ${esc(rec.ownershipChartFileName || 'Pending')}</span>`);
+            } else {
+                pills.push(`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:${rec.idDocFileName ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0' : '#f8fafc;color:#64748b;border:1px solid #e2e8f0'}">ID / Passport: ${esc(rec.idDocFileName || 'Pending')}</span>`);
+                pills.push(`<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:${rec.addressDocFileName ? '#ecfdf5;color:#047857;border:1px solid #a7f3d0' : '#f8fafc;color:#64748b;border:1px solid #e2e8f0'}">Address Proof: ${esc(rec.addressDocFileName || 'Pending')}</span>`);
+            }
+            return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${pills.join('')}</div>`;
+        };
+
+        const renderUboListHtml = (uboList, depth = 0) => {
+            if (!Array.isArray(uboList) || !uboList.length) return '';
+            return uboList.map((u, ui) => {
+                const uIsCorp = u.uboEntityKind === 'corporate_entity';
+                const uOk = isUboValid(u);
+                const nestedUbos = uIsCorp ? getUbos(u) : [];
+                return `
+                    <div style="margin-top:6px;padding:8px 10px;border-radius:8px;background:${uIsCorp ? '#eff6ff' : '#fffbeb'};border:1px solid ${uIsCorp ? '#bfdbfe' : '#fde68a'};">
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">
+                            <div>
+                                <strong style="color:${uIsCorp ? '#1e3a8a' : '#92400e'};">${uIsCorp ? `Corporate Holding UBO ${ui + 1}` : `${depth > 0 ? 'Natural Person UBO' : 'UBO'} ${ui + 1}`}:</strong>
+                                <strong style="color:#0f172a;margin-left:4px;">${esc(u.fullName || 'Name Pending')}</strong>
+                                <span style="color:#64748b;margin-left:6px;" class="sc-kyc-mono">${Number(u.sharePercentage) || 0}% Control</span>
+                                ${u.sameAsDirectorId ? `<span style="margin-left:6px;padding:1px 6px;border-radius:4px;background:#ecfdf5;color:#047857;font-size:10px;font-weight:700;">Same As: ${esc(u.sameAsSourceName || 'Linked KYC Profile')}</span>` : ''}
+                            </div>
+                            <span style="font-size:11px;font-weight:700;color:${uOk ? '#047857' : '#b45309'};">${uOk ? '✓ Ready' : 'Missing fields'}</span>
+                        </div>
+                        <div style="color:#475569;font-size:11px;margin-top:3px;">
+                            <span class="sc-kyc-mono">${esc(u.idType || (uIsCorp ? 'UEN / Reg No' : 'Passport'))}: ${esc(u.idNumber || 'Pending')}</span>
+                            ${u.nationality ? ` · ${uIsCorp ? 'Jurisdiction' : 'Nationality'}: ${esc(u.nationality)}` : ''}
+                            ${u.dateOfBirth ? ` · ${uIsCorp ? 'Inc. Date' : 'DOB'}: ${esc(u.dateOfBirth)}` : ''}
+                            ${formatAddress(u) !== '—' ? ` · ${esc(formatAddress(u))}` : ''}
+                        </div>
+                        ${!uIsCorp && (u.email || u.phoneNumber) ? `<div style="color:#64748b;font-size:11px;margin-top:2px;">${esc(u.email || 'Email Pending')} · <span class="sc-kyc-mono">${u.phoneNumber ? `${esc(u.phoneCountryCode || '+65')} ${esc(u.phoneNumber)}` : 'Phone Pending'}</span></div>` : ''}
+                        ${uIsCorp && u.isPubliclyListed ? `<div style="color:#1d4ed8;font-size:11px;font-weight:600;margin-top:3px;">✓ Publicly Listed / Government-Owned Exemption: ${esc(u.listedExchangeDetails || 'Declared')}</div>` : ''}
+                        ${renderDocStatusPills(u, uIsCorp)}
+                        ${nestedUbos.length > 0 && !u.isPubliclyListed ? `<div style="margin-left:12px;margin-top:6px;padding-left:10px;border-left:2px solid #93c5fd;">${renderUboListHtml(nestedUbos, depth + 1)}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        };
+
+        return `
+            <div class="sc-kyc-root" style="max-width:100%;display:flex;flex-direction:column;gap:16px;">
+                <div class="sc-kyc-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px;background:linear-gradient(135deg,#f8fafc 0%,#eff6ff 100%);">
+                    <div>
+                        <h3 style="margin:0;font-size:17px;font-weight:800;color:#0f172a;">Review Your Details</h3>
+                        <p style="margin:3px 0 0;font-size:12px;color:#475569;">Complete client onboarding dossier for <strong style="color:#0f172a;">${esc(companyName)}</strong> — directors, share capital, FYE, shareholders, UBOs &amp; statutory declarations.</p>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                        ${d.kycSubmissionRef ? `<span class="sc-kyc-mono" style="padding:4px 10px;border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;font-size:11px;font-weight:700;color:#1d4ed8;">${esc(d.kycSubmissionRef)}</span>` : ''}
+                        <span style="padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;${confirmed ? 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;' : 'background:#fffbeb;color:#b45309;border:1px solid #fde68a;'}">
+                            ${confirmed ? (d.kycSubmittedAt ? `✓ Submitted · ${esc(d.kycSubmittedAt)}` : '✓ Client Declaration Confirmed') : 'Onboarding In Progress'}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 1. Proposed & Backup Company Names -->
+                <div class="sc-kyc-card" style="display:flex;flex-direction:column;gap:12px;padding:20px;">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                        <h4 style="margin:0;font-size:14px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                            <span style="color:#2563eb;">${SVG.building}</span>
+                            <span>Proposed &amp; Backup Company Names (ACRA Name Reservation)</span>
+                        </h4>
+                        ${(alt1 || alt2) ? `<span style="padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">✓ Backup Names Added</span>` : ''}
+                    </div>
+                    <div class="sc-kyc-grid-3">
+                        <div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+                            <span style="display:block;font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;">1st Choice (Primary)</span>
+                            <strong class="sc-kyc-mono" style="font-size:13px;color:#0f172a;">${esc(companyName)}</strong>
+                        </div>
+                        <div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+                            <span style="display:block;font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;">2nd Choice (Alternative Name 1)</span>
+                            <strong class="sc-kyc-mono" style="font-size:13px;color:${alt1 ? '#0f172a' : '#94a3b8'};">${alt1 ? esc(alt1.toLowerCase().includes(suffix.toLowerCase()) ? alt1 : `${alt1} ${suffix}`) : 'Not specified'}</strong>
+                        </div>
+                        <div style="padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+                            <span style="display:block;font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;">3rd Choice (Alternative Name 2)</span>
+                            <strong class="sc-kyc-mono" style="font-size:13px;color:${alt2 ? '#0f172a' : '#94a3b8'};">${alt2 ? esc(alt2.toLowerCase().includes(suffix.toLowerCase()) ? alt2 : `${alt2} ${suffix}`) : 'Not specified'}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Structure & Count Verification -->
+                <div class="sc-kyc-card" style="padding:20px;">
+                    <h4 style="margin:0 0 12px;font-size:14px;font-weight:700;color:#0f172a;">Structure &amp; Count Verification</h4>
+                    <div class="sc-kyc-grid-3">
+                        <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;">
+                            <div>
+                                <span style="font-size:11.5px;color:#64748b;display:block;">Directors</span>
+                                <strong class="sc-kyc-mono" style="font-size:14px;color:#0f172a;">${dirDone} / ${dirs.length} Ready</strong>
+                                <span style="font-size:11px;color:#64748b;display:block;margin-top:2px;">${esc(dirBreakdown)}</span>
+                            </div>
+                            ${dirsAllOk ? SVG.checkCircle : SVG.warn}
+                        </div>
+                        <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;">
+                            <div>
+                                <span style="font-size:11.5px;color:#64748b;display:block;">Shareholders</span>
+                                <strong class="sc-kyc-mono" style="font-size:14px;color:#0f172a;">${shDone} / ${shs.length} Ready</strong>
+                                <span style="font-size:11px;color:#64748b;display:block;margin-top:2px;">${esc(shBreakdown)}</span>
+                            </div>
+                            ${shs.length > 0 && shDone === shs.length ? SVG.checkCircle : SVG.warn}
+                        </div>
+                        <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;">
+                            <div>
+                                <span style="font-size:11.5px;color:#64748b;display:block;">Total Share Capital Allocation</span>
+                                <strong class="sc-kyc-mono" style="font-size:14px;color:#0f172a;">${cap.shareClass === 'Ordinary & Preference' ? `Ord ${ordTotalPct}% · Pref ${prefTotalPct}%` : (cap.prefOn ? `${prefTotalPct}% / 100%` : `${ordTotalPct}% / 100%`)}</strong>
+                                <span class="sc-kyc-mono" style="font-size:11px;color:#64748b;display:block;margin-top:2px;">${esc(cap.currency)} ${fmtMoney(cap.totalAmount)} · ${fmtIntOrDec(cap.totalShares)} Shares</span>
+                            </div>
+                            ${(allocValid && capValid) ? SVG.checkCircle : SVG.warn}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Directors -->
+                <div class="sc-kyc-card" style="padding:20px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                        <h4 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                            <span style="color:#059669;">${SVG.userCheck}</span>
+                            <span>Directors (${dirs.length} Selected)</span>
+                        </h4>
+                    </div>
+                    <div>
+                        ${dirs.length > 0 ? dirs.map((dir) => {
+                            const ready = isRecordComplete(dir, false);
+                            return `
+                                <div style="padding:14px 0;border-bottom:1px solid #f1f5f9;font-size:12px;">
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                                        <div>
+                                            <strong style="font-size:13.5px;color:#0f172a;">${esc(dir.fullName || 'Incomplete Name')}</strong>
+                                            <span style="color:#94a3b8;"> · </span>
+                                            <span style="color:#475569;font-weight:600;">${esc(slotLabel(dir))}</span>
+                                        </div>
+                                        <span style="font-weight:700;color:${ready ? '#047857' : '#b45309'};">${ready ? '✓ Ready' : 'Missing fields'}</span>
+                                    </div>
+                                    <div style="color:#475569;margin-top:4px;">
+                                        <span class="sc-kyc-mono">${esc(dir.idType || 'ID')}: ${esc(dir.idNumber || 'Pending')}</span>
+                                        ${dir.nationality ? ` · Nationality: ${esc(dir.nationality)}` : ''}
+                                        ${dir.dateOfBirth ? ` · DOB: ${esc(dir.dateOfBirth)}` : ''}
+                                        ${dir.expiryDate ? ` · Expiry: ${esc(dir.expiryDate)}` : ''}
+                                    </div>
+                                    <div style="color:#475569;margin-top:2px;">Address: ${esc(formatAddress(dir))}</div>
+                                    <div style="color:#64748b;margin-top:2px;">${esc(dir.email || 'Email Pending')} · <span class="sc-kyc-mono">${dir.phoneNumber ? `${esc(dir.phoneCountryCode || '+65')} ${esc(dir.phoneNumber)}` : 'Phone Pending'}</span></div>
+                                    ${renderDocStatusPills(dir, false)}
+                                </div>
+                            `;
+                        }).join('') : `<div style="padding-top:12px;font-size:12px;color:#64748b;">No directors captured yet.</div>`}
+                    </div>
+                </div>
+
+                <!-- 4. Shareholders, Authorized Representatives & UBOs -->
+                <div class="sc-kyc-card" style="padding:20px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                        <h4 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                            <span style="color:#2563eb;">${SVG.users}</span>
+                            <span>Shareholders (${shs.length} Selected)</span>
+                        </h4>
+                    </div>
+                    <div>
+                        ${shs.length > 0 ? shs.map((sh) => {
+                            const isCorp = sh.slotType === 'corporate_shareholder' || sh.type === 'corporate';
+                            const ready = isRecordComplete(sh, true, cap.shareClass);
+                            const isNom = hasNom && nomEntries.some(e => e.nomineeShareholderId === sh.id);
+                            const reps = isCorp ? getAuthReps(sh) : [];
+                            const ubos = isCorp ? getUbos(sh) : [];
+                            return `
+                                <div style="padding:14px 0;border-bottom:1px solid #f1f5f9;font-size:12px;">
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                                        <div>
+                                            <strong style="font-size:13.5px;color:#0f172a;">${esc(sh.fullName || 'Incomplete Name')}</strong>
+                                            <span style="color:#94a3b8;"> · </span>
+                                            <span style="color:#475569;font-weight:600;">${esc(slotLabel(sh))}${isNom ? ' · Nominee Shareholder' : ''}</span>
+                                            <span style="color:#94a3b8;"> · </span>
+                                            <strong class="sc-kyc-mono" style="color:#0f172a;">${esc(formatShareholderAllocLabel(sh, cap))}</strong>
+                                            ${sh.sameAsDirectorId ? `<span style="margin-left:6px;padding:1px 6px;border-radius:4px;background:#ecfdf5;color:#047857;font-size:10px;font-weight:700;">Same As: ${esc(sh.sameAsSourceName || 'Linked Director')}</span>` : ''}
+                                        </div>
+                                        <span style="font-weight:700;color:${ready ? '#047857' : '#b45309'};">${ready ? '✓ Ready' : 'Missing fields'}</span>
+                                    </div>
+                                    <div style="color:#475569;margin-top:4px;">
+                                        <span class="sc-kyc-mono">${esc(sh.idType || (isCorp ? 'UEN / Reg No' : 'ID'))}: ${esc(sh.idNumber || 'Pending')}</span>
+                                        ${sh.nationality ? ` · ${isCorp ? 'Country of Inc.' : 'Nationality'}: ${esc(sh.nationality)}` : ''}
+                                        ${sh.dateOfBirth ? ` · ${isCorp ? 'Inc. Date' : 'DOB'}: ${esc(sh.dateOfBirth)}` : ''}
+                                    </div>
+                                    <div style="color:#475569;margin-top:2px;">Address: ${esc(formatAddress(sh))}</div>
+                                    ${!isCorp ? `<div style="color:#64748b;margin-top:2px;">${esc(sh.email || 'Email Pending')} · <span class="sc-kyc-mono">${sh.phoneNumber ? `${esc(sh.phoneCountryCode || '+65')} ${esc(sh.phoneNumber)}` : 'Phone Pending'}</span></div>` : ''}
+                                    ${renderDocStatusPills(sh, isCorp)}
+                                    ${isCorp ? `
+                                        <div style="margin-top:10px;padding-left:12px;border-left:2px solid #cbd5e1;display:flex;flex-direction:column;gap:6px;">
+                                            ${reps.map((r, ri) => {
+                                                const repOk = isRecordComplete(r, false);
+                                                return `
+                                                    <div style="padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+                                                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">
+                                                            <div>
+                                                                <strong style="color:#1d4ed8;">Authorized Rep ${ri + 1}:</strong>
+                                                                <strong style="color:#0f172a;margin-left:4px;">${esc(r.fullName || 'Name Pending')}</strong>
+                                                                ${r.sameAsDirectorId ? `<span style="margin-left:6px;padding:1px 6px;border-radius:4px;background:#ecfdf5;color:#047857;font-size:10px;font-weight:700;">Same As: ${esc(r.sameAsSourceName || 'Linked Director')}</span>` : ''}
+                                                            </div>
+                                                            <span style="font-size:11px;font-weight:700;color:${repOk ? '#047857' : '#b45309'};">${repOk ? '✓ Ready' : 'Missing fields'}</span>
+                                                        </div>
+                                                        <div style="color:#475569;font-size:11px;margin-top:3px;">
+                                                            <span class="sc-kyc-mono">${esc(r.idType || 'Passport')}: ${esc(r.idNumber || 'Pending')}</span>
+                                                            ${r.nationality ? ` · Nationality: ${esc(r.nationality)}` : ''}
+                                                            ${formatAddress(r) !== '—' ? ` · ${esc(formatAddress(r))}` : ''}
+                                                        </div>
+                                                        <div style="color:#64748b;font-size:11px;margin-top:2px;">${esc(r.email || 'Email Pending')} · <span class="sc-kyc-mono">${r.phoneNumber ? `${esc(r.phoneCountryCode || '+65')} ${esc(r.phoneNumber)}` : 'Phone Pending'}</span></div>
+                                                        ${renderDocStatusPills(r, false)}
+                                                    </div>
+                                                `;
+                                            }).join('')}
+                                            ${renderUboListHtml(ubos, 0)}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            `;
+                        }).join('') : `<div style="padding-top:12px;font-size:12px;color:#64748b;">No shareholders captured yet.</div>`}
+                    </div>
+                </div>
+
+                <!-- 5. Nominee Shareholder Declaration -->
+                <div class="sc-kyc-card" style="padding:20px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                        <h4 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                            <span style="color:#2563eb;">${SVG.userCheck}</span>
+                            <span>Nominee Shareholder Declaration (${hasNom ? `${nomEntries.length} Recorded` : 'None'})</span>
+                        </h4>
+                    </div>
+                    <div style="padding-top:12px;font-size:12px;color:#475569;">
+                        ${hasNom ? (nomEntries.length > 0 ? nomEntries.map((e, i) => {
+                            const s = shs.find(x => x.id === e.nomineeShareholderId);
+                            const nr = e.nominatorRecord || {};
+                            const ready = isNomineeEntryValid(e, shs);
+                            return `
+                                <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+                                    <div>
+                                        <strong style="color:#0f172a;">${esc(s ? (s.fullName || slotLabel(s)) : 'Nominee Shareholder Not Selected')}</strong>
+                                        <span> · Nominee for <strong style="color:#0f172a;">${esc(nr.fullName || `Nominator ${i + 1}`)}</strong> (${e.nominatorType === 'corporate' ? 'Corporate' : 'Individual'})</span>
+                                        <div class="sc-kyc-mono" style="color:#64748b;margin-top:2px;">Nominator ${esc(nr.idType || 'ID')}: ${esc(nr.idNumber || 'Pending')}${nr.email ? ` · ${esc(nr.email)}` : ''}${nr.phoneNumber ? ` · ${esc(nr.phoneCountryCode || '+65')} ${esc(nr.phoneNumber)}` : ''}</div>
+                                        ${formatAddress(nr) !== '—' ? `<div style="color:#64748b;margin-top:2px;">Address: ${esc(formatAddress(nr))}</div>` : ''}
+                                    </div>
+                                    <span style="font-weight:700;color:${ready ? '#047857' : '#b45309'};">${ready ? '✓ Ready' : 'Missing Nominator fields'}</span>
+                                </div>
+                            `;
+                        }).join('') : `<span style="color:#b45309;">Nominee shareholder box is checked, but no nominee shareholder entry has been added yet.</span>`) : `No nominee shareholders declared — all shareholders hold shares on their own behalf.`}
+                    </div>
+                </div>
+
+                <!-- 6. Share Capital & Financial Year End & Registrable Controllers -->
+                <div class="sc-kyc-grid-2">
+                    <div class="sc-kyc-card" style="padding:20px;">
+                        <h4 style="margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;font-size:14.5px;font-weight:700;color:#0f172a;">Share Capital</h4>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px;">
+                            <div><span style="color:#64748b;display:block;">Currency &amp; Class(es)</span><strong style="color:#0f172a;font-size:13px;">${esc(cap.currency)} · ${esc(cap.shareClass)}</strong></div>
+                            <div><span style="color:#64748b;display:block;">Total Paid-Up Share Capital</span><strong class="sc-kyc-mono" style="color:#0f172a;font-size:13px;">${esc(cap.currency)} ${fmtMoney(cap.totalAmount)} (${fmtIntOrDec(cap.totalShares)} shares)</strong></div>
+                            ${cap.ordOn ? `<div><span style="color:#64748b;display:block;">Ordinary Shares</span><strong class="sc-kyc-mono" style="color:#0f172a;font-size:13px;">${fmtIntOrDec(cap.ordShares)} (${esc(cap.currency)} ${fmtMoney(cap.ordAmount)})</strong></div>` : ''}
+                            ${cap.prefOn ? `<div><span style="color:#64748b;display:block;">Preference Shares</span><strong class="sc-kyc-mono" style="color:#0f172a;font-size:13px;">${fmtIntOrDec(cap.prefShares)} (${esc(cap.currency)} ${fmtMoney(cap.prefAmount)})</strong></div>` : ''}
+                        </div>
+                    </div>
+
+                    <div class="sc-kyc-card" style="padding:20px;">
+                        <h4 style="margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;font-size:14.5px;font-weight:700;color:#0f172a;">Financial Year End</h4>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;font-size:12px;">
+                            <div><span style="color:#64748b;display:block;">First FYE</span><strong class="sc-kyc-mono" style="color:#0f172a;font-size:13px;">${esc(fyeDisplay)}</strong></div>
+                            <div><span style="color:#64748b;display:block;">Recurring Annual</span><strong style="color:#0f172a;font-size:13px;">${esc(fyeRecurring)}</strong></div>
+                            <div><span style="color:#64748b;display:block;">First Period</span><strong class="sc-kyc-mono" style="color:#0f172a;font-size:13px;">${esc(fyeDuration)}</strong></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sc-kyc-card" style="padding:20px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+                        <h4 style="margin:0;font-size:14.5px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                            <span style="color:#059669;">${SVG.shield}</span>
+                            <span>Registrable Controllers (${totalCtrls})</span>
+                        </h4>
+                    </div>
+                    <div style="font-size:12px;">
+                        ${autoCtrls.map((sh, i) => `
+                            <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                                <div>
+                                    <strong style="color:#0f172a;">${esc(sh.fullName || `Controller ${i + 1}`)}</strong>
+                                    <span style="color:#64748b;"> · Registrable Controller (${esc(formatShareholderAllocLabel(sh, cap))})</span>
+                                    <div class="sc-kyc-mono" style="color:#64748b;margin-top:2px;">${esc(sh.idType || 'ID')}: ${esc(sh.idNumber || 'Pending')}</div>
+                                </div>
+                                <span style="font-weight:700;color:#047857;">✓ ≥ 25% Shareholding</span>
+                            </div>
+                        `).join('')}
+                        ${hasAdd ? addCtrls.map((c, i) => {
+                            const p = c.sourceType === 'existing_director' ? dirs.find(x => x.id === c.directorId) : c.personRecord;
+                            const ready = isAdditionalControllerValid(c, dirs);
+                            return `
+                                <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                                    <div>
+                                        <strong style="color:#0f172a;">${esc(p?.fullName || `Additional Controller ${i + 1}`)}</strong>
+                                        <span style="color:#64748b;"> · ${c.sourceType === 'existing_director' ? 'Existing Director' : 'New Individual'}</span>
+                                        <div style="color:#64748b;margin-top:2px;">${esc(getControlBasisLabel(c.controlBasis))}${p?.idNumber ? ` · ${esc(p.idType || 'ID')}: ${esc(p.idNumber)}` : ''}</div>
+                                    </div>
+                                    <span style="font-weight:700;color:${ready ? '#047857' : '#b45309'};">${ready ? '✓ Ready' : 'Incomplete'}</span>
+                                </div>
+                            `;
+                        }).join('') : ''}
+                        ${totalCtrls === 0 ? `<div style="padding-top:12px;color:#b45309;">No registrable controllers specified (no shareholder holds ≥ 25% and no additional controller added).</div>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
     };
 })();

@@ -504,7 +504,8 @@
                 const res = await fetch('/api/ssic-activities?includeArchived=true', { headers });
                 
                 if (res.ok) {
-                    activities = await res.json();
+                    const rawList = await res.json();
+                    activities = (Array.isArray(rawList) ? rawList : []).filter(a => /^\d{5}$/.test(String(a?.code || '').trim()));
                     selectedActivityIds = []; // clear selection on reload
                     handleSearch();
                 } else if (res.status === 401) {
@@ -915,6 +916,10 @@
                 showToast("Code, Category, and Name are required fields!", "error");
                 return;
             }
+            if (!/^\d{5}$/.test(code)) {
+                showToast("SSIC Code must be exactly 5 digits (e.g. 62011).", "error");
+                return;
+            }
 
             const username = JSON.parse(localStorage.getItem('admin_auth') || '{}').username || 'Admin';
 
@@ -1175,7 +1180,8 @@
                     else if (h === 'abbreviations' || h === 'abbr') obj.abbreviations = val;
                 });
                 
-                if (obj.code && obj.name) {
+                if (/^\d{5}$/.test(String(obj.code || '').trim()) && obj.name) {
+                    obj.code = String(obj.code).trim();
                     if (!obj.category) obj.category = obj.sectionName || "Information and Communications";
                     dataObjects.push(obj);
                 }
@@ -1291,8 +1297,8 @@
             const dd = document.getElementById(`preview-dropdown-${slot}`);
             if (!dd) return;
             
-            // Only show PUBLISHED entries in the preview — mirrors live onboarding behaviour
-            const list = activities.filter(a => !a.isArchived && a.status === 'PUBLISHED');
+            // Only show PUBLISHED 5-digit SSIC entries in the preview — mirrors live onboarding behaviour
+            const list = activities.filter(a => !a.isArchived && a.status === 'PUBLISHED' && /^\d{5}$/.test(String(a.code || '').trim()));
             const matches = q ? list.filter(a =>
                 (a.code||'').toLowerCase().includes(q) ||
                 (a.name||'').toLowerCase().includes(q) ||

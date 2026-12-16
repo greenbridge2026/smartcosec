@@ -1589,23 +1589,43 @@ app.post('/api/admin/applications/:id/name-check', (req, res) => {
     const db = getDb();
     const rawId = String(req.params.id || '').trim();
     const srvId = rawId.replace(/^APP-/, 'SRV-');
-    const { nameKey, name, status, notes } = req.body || {};
+    const body = req.body || {};
+    const { index, nameKey, name, status, notes, manuallyVerified, verifiedBy, message, suffix, similarEntity, similarUen, matchedEntityName, matchedUen } = body;
 
-    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId);
+    const appRec = (db.applications || []).find(a => String(a.id || '') === rawId || String(a.rawId || '') === rawId || String(a.rawId || '') === srvId);
+    const reqDoc = (db.requirements || []).find(r => r.id === rawId || r.id === srvId || r.applicationReferenceNo === rawId || (appRec && r.id === appRec.rawId));
+    const resolvedKey = nameKey || (index !== undefined && index !== null ? `names[${index}]` : '') || name || 'names[0]';
+    const entry = {
+        index,
+        name: name || '',
+        suffix: suffix || '',
+        status: status || 'available',
+        notes: notes || '',
+        manuallyVerified: !!manuallyVerified,
+        verifiedBy: verifiedBy || '',
+        message: message || '',
+        similarEntity: similarEntity || '',
+        similarUen: similarUen || '',
+        matchedEntityName: matchedEntityName || '',
+        matchedUen: matchedUen || '',
+        checkedAt: Date.now()
+    };
+
     if (reqDoc) {
         if (!reqDoc.data) reqDoc.data = {};
         if (!reqDoc.data.nameChecks) reqDoc.data.nameChecks = {};
-        reqDoc.data.nameChecks[nameKey || name || 'names[0]'] = { status: status || 'available', notes: notes || '', checkedAt: Date.now() };
+        reqDoc.data.nameChecks[resolvedKey] = entry;
+        if (name) reqDoc.data.nameChecks[name] = entry;
         reqDoc.updatedAt = Date.now();
     }
-    const appRec = (db.applications || []).find(a => String(a.id || a.rawId) === rawId);
     if (appRec) {
         if (!appRec.data) appRec.data = {};
         if (!appRec.data.nameChecks) appRec.data.nameChecks = {};
-        appRec.data.nameChecks[nameKey || name || 'names[0]'] = { status: status || 'available', notes: notes || '', checkedAt: Date.now() };
+        appRec.data.nameChecks[resolvedKey] = entry;
+        if (name) appRec.data.nameChecks[name] = entry;
     }
     saveDb(db);
-    res.json({ success: true });
+    res.json({ success: true, entry });
 });
 
 // POST /api/admin/applications/:id/resend-approval-email → log/simulate approval email resend
@@ -2344,7 +2364,7 @@ app.post('/api/requirements', (req, res) => {
     }
     if (!db.notifications) db.notifications = [];
     const subCompanyName = requirement.data?.companyName || requirement.data?.names?.[0] || 'Company Incorporation';
-    const subName = user ? ([user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email) : 'Client';
+    const subName = matchedUser ? ([matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ').trim() || matchedUser.email) : 'Client';
     const nowSubTs = Date.now();
     db.notifications.unshift({
         id: `notif-${nowSubTs}-${Math.random().toString(36).slice(2, 6)}-incorp-admin`,
@@ -2456,7 +2476,7 @@ app.post('/api/requirements/submit', (req, res) => {
 
     if (!db.notifications) db.notifications = [];
     const subCompanyName = requirement.data?.companyName || requirement.data?.names?.[0] || 'Company Incorporation';
-    const subName = user ? ([user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email) : 'Client';
+    const subName = matchedUser ? ([matchedUser.firstName, matchedUser.lastName].filter(Boolean).join(' ').trim() || matchedUser.email) : 'Client';
     const nowSubTs = Date.now();
     db.notifications.unshift({
         id: `notif-${nowSubTs}-${Math.random().toString(36).slice(2, 6)}-incorp-admin`,
@@ -3996,6 +4016,7 @@ app.delete('/api/countries/:id', (req, res) => {
 
 // --- SSIC ENDPOINTS ---
 const REMOTE_SSIC_URL = 'https://www.smartcosec.com/api/ssic-activities';
+const isFiveDigitSsicCode = (code) => /^\d{5}$/.test(String(code || '').trim());
 let lastRemoteSsicSyncAt = 0;
 let remoteSsicSyncPromise = null;
 
@@ -4018,11 +4039,15 @@ async function syncRemoteSsicActivities(force = false) {
             const db = getDb();
             if (!db.ssicActivities) db.ssicActivities = [];
 
+            const prevLen = db.ssicActivities.length;
+            db.ssicActivities = db.ssicActivities.filter(a => isFiveDigitSsicCode(a && a.code));
+            const pruned = prevLen - db.ssicActivities.length;
+
             const byCode = new Map();
             remoteList.forEach(item => {
                 if (!item || item.isArchived || item.status === 'UNPUBLISHED' || item.status === 'ARCHIVED') return;
                 const code = String(item.code || '').trim();
-                if (!code) return;
+                if (!isFiveDigitSsicCode(code)) return;
                 const prev = byCode.get(code);
                 if (!prev || (prev.status !== 'PUBLISHED' && item.status === 'PUBLISHED')) {
                     byCode.set(code, item);
@@ -4065,9 +4090,9 @@ async function syncRemoteSsicActivities(force = false) {
                 added += 1;
             }
 
-            if (added > 0) {
+            if (added > 0 || pruned > 0) {
                 saveDb(db);
-                console.log(`[SSIC Sync] Synced ${added} new SSIC code(s) from ${REMOTE_SSIC_URL}`);
+                console.log(`[SSIC Sync] Synced ${added} new 5-digit SSIC code(s), pruned ${pruned} non-5-digit code(s)`);
             }
             lastRemoteSsicSyncAt = Date.now();
         } catch (err) {
@@ -4084,7 +4109,7 @@ async function syncRemoteSsicActivities(force = false) {
 app.get('/api/ssic-activities', async (req, res) => {
     await syncRemoteSsicActivities(req.query.refresh === '1');
     const db = getDb();
-    let list = db.ssicActivities || [];
+    let list = (db.ssicActivities || []).filter(a => isFiveDigitSsicCode(a && a.code));
     
     // Filter out archived unless explicitly requested
     if (req.query.includeArchived !== 'true') {
@@ -4104,7 +4129,7 @@ app.get('/api/ssic-activities', async (req, res) => {
 app.get('/api/ssic-activities/published', (req, res) => {
     const db = getDb();
     const published = (db.ssicActivities || [])
-        .filter(a => a.status === 'PUBLISHED' && !a.isArchived)
+        .filter(a => isFiveDigitSsicCode(a && a.code) && a.status === 'PUBLISHED' && !a.isArchived)
         .sort((a, b) => {
             const orderA = a.orderIndex !== undefined ? a.orderIndex : 999999;
             const orderB = b.orderIndex !== undefined ? b.orderIndex : 999999;
@@ -4118,9 +4143,13 @@ app.post('/api/ssic-activities', (req, res) => {
     const db = getDb();
     if (!db.ssicActivities) db.ssicActivities = [];
     
-    const { code, name } = req.body;
+    const code = String(req.body.code || '').trim();
+    const { name } = req.body;
     if (!code || !name) {
         return res.status(400).json({ error: 'Code and name are required' });
+    }
+    if (!isFiveDigitSsicCode(code)) {
+        return res.status(400).json({ error: 'SSIC code must be exactly 5 digits (e.g. 62011)' });
     }
     
     const maxOrder = db.ssicActivities.reduce((max, a) => Math.max(max, a.orderIndex !== undefined ? a.orderIndex : 0), 0);
@@ -4145,6 +4174,9 @@ app.post('/api/ssic-activities', (req, res) => {
 app.put('/api/ssic-activities/:id', (req, res) => {
     const db = getDb();
     const id = req.params.id;
+    if (req.body.code !== undefined && !isFiveDigitSsicCode(req.body.code)) {
+        return res.status(400).json({ error: 'SSIC code must be exactly 5 digits (e.g. 62011)' });
+    }
     const index = db.ssicActivities ? db.ssicActivities.findIndex(a => a.id === id) : -1;
     if (index !== -1) {
         const existing = db.ssicActivities[index];
@@ -4213,6 +4245,9 @@ app.put('/api/ssic-activities/:id', (req, res) => {
 app.delete('/api/ssic-activities/:id', (req, res) => {
     const db = getDb();
     const id = req.params.id;
+    if (req.body.code !== undefined && !isFiveDigitSsicCode(req.body.code)) {
+        return res.status(400).json({ error: 'SSIC code must be exactly 5 digits (e.g. 62011)' });
+    }
     const index = db.ssicActivities ? db.ssicActivities.findIndex(a => a.id === id) : -1;
     if (index !== -1) {
         db.ssicActivities[index].isArchived = true;
@@ -4229,6 +4264,9 @@ app.delete('/api/ssic-activities/:id', (req, res) => {
 app.post('/api/ssic-activities/:id/publish', (req, res) => {
     const db = getDb();
     const id = req.params.id;
+    if (req.body.code !== undefined && !isFiveDigitSsicCode(req.body.code)) {
+        return res.status(400).json({ error: 'SSIC code must be exactly 5 digits (e.g. 62011)' });
+    }
     const index = db.ssicActivities ? db.ssicActivities.findIndex(a => a.id === id) : -1;
     if (index !== -1) {
         db.ssicActivities[index].status = 'PUBLISHED';
@@ -4244,6 +4282,9 @@ app.post('/api/ssic-activities/:id/publish', (req, res) => {
 app.post('/api/ssic-activities/:id/unpublish', (req, res) => {
     const db = getDb();
     const id = req.params.id;
+    if (req.body.code !== undefined && !isFiveDigitSsicCode(req.body.code)) {
+        return res.status(400).json({ error: 'SSIC code must be exactly 5 digits (e.g. 62011)' });
+    }
     const index = db.ssicActivities ? db.ssicActivities.findIndex(a => a.id === id) : -1;
     if (index !== -1) {
         db.ssicActivities[index].status = 'UNPUBLISHED';
@@ -4269,8 +4310,10 @@ app.post('/api/ssic-activities/import', (req, res) => {
     let updatedCount = 0;
     
     imported.forEach(item => {
-        if (!item.code) return;
-        const index = db.ssicActivities.findIndex(a => a.code === item.code);
+        const cleanCode = String(item?.code || '').trim();
+        if (!isFiveDigitSsicCode(cleanCode)) return;
+        item.code = cleanCode;
+        const index = db.ssicActivities.findIndex(a => a.code === cleanCode);
         if (index !== -1) {
             // Update existing with draft version
             const existing = db.ssicActivities[index];

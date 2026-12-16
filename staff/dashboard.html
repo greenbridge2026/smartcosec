@@ -4549,6 +4549,10 @@
                                                                 accentColor = '#8b5cf6';
                                                                 defaultIcon = '💬';
                                                                 defaultTitle = 'New Message';
+                                                            } else if (lowerType.includes('incorporation') || lowerType.includes('incorp')) {
+                                                                accentColor = '#10b981';
+                                                                defaultIcon = '🏢';
+                                                                defaultTitle = 'New Application Submitted';
                                                             } else if (lowerType.includes('assignment') || lowerType.includes('application')) {
                                                                 accentColor = '#10b981';
                                                                 defaultIcon = '👤';
@@ -4620,10 +4624,11 @@
                                                                 toast.style.transform = 'translateY(-2px)';
                                                                 toast.style.boxShadow = '0 16px 44px rgba(0,0,0,0.5)';
                                                             };
+                                                            const toastDurationMs = (lowerType.includes('incorporation') || lowerType.includes('incorp') || lowerType.includes('application')) ? 8000 : 5500;
                                                             toast.onmouseleave = () => {
                                                                 toast.style.transform = 'translateY(0)';
                                                                 toast.style.boxShadow = '0 12px 36px rgba(0,0,0,0.4)';
-                                                                timer = setTimeout(dismiss, 4500);
+                                                                timer = setTimeout(dismiss, toastDurationMs);
                                                             };
 
                                                             container.appendChild(toast);
@@ -4632,7 +4637,7 @@
                                                                 toast.style.transform = 'translateY(0) scale(1)';
                                                             });
 
-                                                            timer = setTimeout(dismiss, 5500);
+                                                            timer = setTimeout(dismiss, toastDurationMs);
                                                         }
                                                         window.showToast = showToast;
 
@@ -5010,6 +5015,31 @@
                                                                 // STRICT FILTER: Only show incorporation applications (new sign ups / incorporate now).
                                                                 // Exclude all existing migrated clients!
                                                                 staffData.allApps = allApps.filter(app => !isExistingMigratedClient(app));
+
+                                                                // Detect newly submitted incorporation applications and pop a notification
+                                                                try {
+                                                                    if (!_staffAppsInitialized) {
+                                                                        staffData.allApps.forEach(a => {
+                                                                            [a.id, a.rawId, a.applicationId, a.applicationReferenceNo].filter(Boolean).forEach(k => _staffKnownAppIds.add(String(k)));
+                                                                        });
+                                                                        _staffAppsInitialized = true;
+                                                                    } else {
+                                                                        const newApps = [];
+                                                                        staffData.allApps.forEach(a => {
+                                                                            const keys = [a.id, a.rawId, a.applicationId, a.applicationReferenceNo].filter(Boolean).map(String);
+                                                                            if (keys.length && !keys.some(k => _staffKnownAppIds.has(k))) {
+                                                                                keys.forEach(k => _staffKnownAppIds.add(k));
+                                                                                newApps.push(a);
+                                                                            }
+                                                                        });
+                                                                        if (newApps.length > 0) {
+                                                                            newApps.forEach(a => notifyNewApplicationSubmitted(a));
+                                                                            if (typeof renderApplications === 'function') renderApplications();
+                                                                        }
+                                                                    }
+                                                                } catch (detectErr) {
+                                                                    console.warn('New application detection warning:', detectErr);
+                                                                }
 
                                                                 // Fetch KYC Queue
                                                                 try {
@@ -7334,8 +7364,16 @@
                                                                                 const exists = notifications.some(n => n.id === notif.id);
                                                                                 if (!exists) {
                                                                                     notifications.unshift(notif);
+                                                                                    if (notif.id) _staffSeenNotifIds.add(notif.id);
                                                                                     renderNotificationsUI();
                                                                                     showToastNotification(notif);
+                                                                                }
+                                                                                const lowerWsType = String(notif.type || '').toLowerCase();
+                                                                                if (lowerWsType.includes('incorp') || lowerWsType === 'application') {
+                                                                                    fetchStaffData().then(() => {
+                                                                                        if (typeof renderApplications === 'function') renderApplications();
+                                                                                        if (typeof updateDashboardStats === 'function') updateDashboardStats();
+                                                                                    });
                                                                                 }
                                                                             }
 
@@ -7737,7 +7775,7 @@
                                                         function getNameCheckBadges(appData) {
                                                             if (!appData || !appData.nameChecks) return '<span class="text-slate-300 text-[10px] italic">Not checked</span>';
                                                             const checks = appData.nameChecks;
-                                                            const icons = { available: '🟢', taken: '🔴', similar: '🟡', invalid: '🔴' };
+                                                            const icons = { available: '🟢', manually_verified: '✅', taken: '🔴', similar: '🟡', invalid: '🔴' };
                                                             const names = ['names[0]', 'names[1]', 'names[2]', 'names[3]'];
                                                             const badges = names.map((key, i) => {
                                                                 const c = checks[key];
@@ -7746,6 +7784,7 @@
                                                                 const label = c.name ? c.name.substring(0, 18) + (c.name.length > 18 ? '…' : '') : `Option ${i + 1}`;
                                                                 const statusColors = {
                                                                     available: 'background:#f0fdf4;color:#166534;border:1px solid #86efac',
+                                                                    manually_verified: 'background:#f0fdf4;color:#166534;border:1px solid #86efac',
                                                                     taken: 'background:#fef2f2;color:#991b1b;border:1px solid #fca5a5',
                                                                     similar: 'background:#fffbeb;color:#92400e;border:1px solid #fde68a',
                                                                     invalid: 'background:#fef2f2;color:#991b1b;border:1px solid #fca5a5'
@@ -8060,7 +8099,13 @@
                                                             const suffix = decodeURIComponent(encodedSuffix || 'Pte. Ltd.');
                                                             const badgeEl = document.getElementById(`staff-acra-badge-${index}`);
                                                             const alertEl = document.getElementById(`staff-acra-detail-${index}`);
+                                                            const manualBtnEl = document.getElementById(`staff-manual-verify-btn-${index}`);
                                                             if (!badgeEl) return;
+
+                                                            badgeEl.classList.remove('hidden');
+                                                            if (manualBtnEl) {
+                                                                manualBtnEl.className = 'px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer';
+                                                            }
 
                                                             badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse';
                                                             badgeEl.innerText = 'Checking ACRA Warehouse...';
@@ -8132,6 +8177,60 @@
                                                             } catch (err) {
                                                                 badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200';
                                                                 badgeEl.innerText = 'Check Error';
+                                                            }
+                                                        };
+
+                                                        window.runStaffManualAcraVerified = async function (encodedName, encodedSuffix, index) {
+                                                            const name = decodeURIComponent(encodedName || '');
+                                                            const suffix = decodeURIComponent(encodedSuffix || 'Pte. Ltd.');
+                                                            const badgeEl = document.getElementById(`staff-acra-badge-${index}`);
+                                                            const alertEl = document.getElementById(`staff-acra-detail-${index}`);
+                                                            const btnEl = document.getElementById(`staff-manual-verify-btn-${index}`);
+                                                            const staffAuth = JSON.parse(localStorage.getItem('staff_auth') || localStorage.getItem('admin_auth') || '{}');
+                                                            const verifiedBy = staffAuth.name || staffAuth.username || staffAuth.email || 'Staff';
+
+                                                            if (badgeEl) {
+                                                                badgeEl.classList.add('hidden');
+                                                            }
+                                                            if (btnEl) {
+                                                                btnEl.className = 'px-3 py-1.5 bg-emerald-600 text-white border border-emerald-600 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-default';
+                                                                btnEl.innerHTML = `${getModalSvg("check-circle", "w-3.5 h-3.5")} Manually Verified`;
+                                                            }
+                                                            if (alertEl) {
+                                                                alertEl.className = 'text-[11px] font-medium text-emerald-800 bg-emerald-50/70 px-3 py-2.5 rounded-xl border border-emerald-200 mt-2.5 flex items-center gap-2';
+                                                                alertEl.innerHTML = `${getModalSvg("check-circle", "w-4 h-4 text-emerald-600 shrink-0")}<span>Name availability confirmed manually by <strong>${escapeHtml(verifiedBy)}</strong> for ACRA registration.</span>`;
+                                                                alertEl.classList.remove('hidden');
+                                                            }
+
+                                                            const appId = currentStaffReviewingApp && (currentStaffReviewingApp.id || currentStaffReviewingApp.rawId);
+                                                            const checkPayload = {
+                                                                index,
+                                                                name,
+                                                                nameKey: `names[${index}]`,
+                                                                suffix,
+                                                                status: 'manually_verified',
+                                                                manuallyVerified: true,
+                                                                verifiedBy,
+                                                                message: `Manually verified by ${verifiedBy}`
+                                                            };
+                                                            if (currentStaffReviewingApp) {
+                                                                if (!currentStaffReviewingApp.data) currentStaffReviewingApp.data = {};
+                                                                if (!currentStaffReviewingApp.data.nameChecks) currentStaffReviewingApp.data.nameChecks = {};
+                                                                currentStaffReviewingApp.data.nameChecks[`names[${index}]`] = checkPayload;
+                                                                currentStaffReviewingApp.data.nameChecks[name] = checkPayload;
+                                                            }
+                                                            if (appId) {
+                                                                try {
+                                                                    const tok = localStorage.getItem('token') || staffAuth.token || '';
+                                                                    await fetch(`/api/admin/applications/${appId}/name-check`, {
+                                                                        method: 'POST',
+                                                                        headers: {
+                                                                            'Content-Type': 'application/json',
+                                                                            ...(tok ? { 'Authorization': 'Bearer ' + tok } : {})
+                                                                        },
+                                                                        body: JSON.stringify(checkPayload)
+                                                                    });
+                                                                } catch (err) {}
                                                             }
                                                         };
 
@@ -8641,10 +8740,15 @@
                                                                 if (!name) return "";
                                                                 const c = checks[`names[${i}]`] || checks[name] || {};
                                                                 const s = c.status || "pending";
-                                                                let tag = `<span id="staff-acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">⚪ Pending ACRA Check</span>`;
-                                                                if (s === "available") tag = `<span id="staff-acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
+                                                                const isManualVer = s === "manually_verified";
+                                                                let tag = `<span id="staff-acra-badge-${i}" class="${isManualVer ? 'hidden' : ''} px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">⚪ Pending ACRA Check</span>`;
+                                                                if (isManualVer) tag = `<span id="staff-acra-badge-${i}" class="hidden"></span>`;
+                                                                else if (s === "available") tag = `<span id="staff-acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
                                                                 else if (s === "taken") tag = `<span id="staff-acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">🔴 Taken / In Use</span>`;
                                                                 else if (s === "similar") tag = `<span id="staff-acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">🟡 Similar Name Exists</span>`;
+                                                                const staffManualDetailHtml = isManualVer
+                                                                    ? `<div id="staff-acra-detail-${i}" class="text-[11px] font-medium text-emerald-800 bg-emerald-50/70 px-3 py-2.5 rounded-xl border border-emerald-200 mt-2.5 flex items-center gap-2">${getModalSvg("check-circle", "w-4 h-4 text-emerald-600 shrink-0")}<span>Name availability confirmed manually by <strong>${escapeHtml(c.verifiedBy || 'Staff')}</strong> for ACRA registration.</span></div>`
+                                                                    : `<div id="staff-acra-detail-${i}" class="hidden mt-2.5"></div>`;
 
                                                                 return `
                     <div class="p-3.5 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors">
@@ -8659,14 +8763,17 @@
                                     ${escapeHtml(name)} <span class="text-sm font-semibold text-slate-500">${escapeHtml(suffix)}</span>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
                                 ${tag}
                                 <button type="button" onclick="window.runStaffLiveAcraNameCheck('${encodeURIComponent(name).replace(/'/g, "%27")}', '${encodeURIComponent(suffix).replace(/'/g, "%27")}', ${i})" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
                                     ${getModalSvg("search", "w-3.5 h-3.5")} Verify ACRA
                                 </button>
+                                <button type="button" id="staff-manual-verify-btn-${i}" onclick="window.runStaffManualAcraVerified('${encodeURIComponent(name).replace(/'/g, "%27")}', '${encodeURIComponent(suffix).replace(/'/g, "%27")}', ${i})" class="px-3 py-1.5 ${isManualVer ? 'bg-emerald-600 text-white border border-emerald-600 cursor-default' : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer'} rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5">
+                                    ${getModalSvg("check-circle", "w-3.5 h-3.5")} Manually Verified
+                                </button>
                             </div>
                         </div>
-                        <div id="staff-acra-detail-${i}" class="hidden mt-2.5"></div>
+                        ${staffManualDetailHtml}
                     </div>
                 `;
                                                             }).filter(Boolean).join("");
@@ -13685,9 +13792,45 @@
                                                         };
 
                                                         let notifications = [];
+                                                        let _staffNotifInitialized = false;
+                                                        const _staffSeenNotifIds = new Set();
+                                                        const _staffShownToastKeys = new Set();
+                                                        let _staffAppsInitialized = false;
+                                                        const _staffKnownAppIds = new Set();
+
+                                                        function notifyNewApplicationSubmitted(app) {
+                                                            if (!app) return;
+                                                            const appKey = String(app.rawId || app.id || app.applicationId || app.applicationReferenceNo || '');
+                                                            if (!appKey) return;
+                                                            const toastDedupeKey = `app:${appKey}`;
+                                                            if (_staffShownToastKeys.has(toastDedupeKey)) return;
+
+                                                            const company = app.business || app.companyName || app.data?.companyName || app.data?.names?.[0] || 'New Incorporation';
+                                                            const applicant = app.client || app.applicantName || app.data?.contact?.firstName || 'A new client';
+                                                            const ref = getDisplayAppId(app) || appKey;
+                                                            const synthNotif = {
+                                                                id: `notif-app-${appKey}`,
+                                                                title: `New Incorporation: ${company}`,
+                                                                message: `${applicant} submitted a new incorporation application (${ref}).`,
+                                                                type: 'INCORPORATION_SUBMITTED',
+                                                                relatedId: appKey,
+                                                                timestamp: Date.now(),
+                                                                readBy: []
+                                                            };
+                                                            const hasAppNotif = notifications.some(n =>
+                                                                (n.relatedId && String(n.relatedId) === appKey && String(n.type || '').toLowerCase().includes('incorp')) ||
+                                                                n.id === synthNotif.id
+                                                            );
+                                                            if (!hasAppNotif) {
+                                                                notifications.unshift(synthNotif);
+                                                                renderNotificationsUI();
+                                                            }
+                                                            showToastNotification(synthNotif);
+                                                        }
 
                                                         async function fetchNotifications() {
                                                             const staffId = _staffAuth.id || 'staff-' + (CURRENT_STAFF_EMAIL || 'unknown');
+                                                            const staffKeys = ['staff', 'staff-admin', staffId, _staffAuth.email].filter(Boolean);
                                                             try {
                                                                 const res = await fetch(`/api/notifications?clientId=${encodeURIComponent(staffId)}&role=staff`);
                                                                 if (res.ok) {
@@ -13698,6 +13841,33 @@
                                                                     fetchedList.forEach(n => mergedMap.set(n.id, n));
                                                                     notifications = Array.from(mergedMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                                                                     renderNotificationsUI();
+
+                                                                    if (!_staffNotifInitialized) {
+                                                                        fetchedList.forEach(n => { if (n && n.id) _staffSeenNotifIds.add(n.id); });
+                                                                        _staffNotifInitialized = true;
+                                                                    } else {
+                                                                        const now = Date.now();
+                                                                        let hasNewAppNotif = false;
+                                                                        fetchedList.forEach(n => {
+                                                                            if (!n || !n.id || _staffSeenNotifIds.has(n.id)) return;
+                                                                            _staffSeenNotifIds.add(n.id);
+                                                                            const ageMs = now - (Number(n.timestamp) || now);
+                                                                            const isRead = n.readBy && Array.isArray(n.readBy) && n.readBy.some(k => staffKeys.includes(k));
+                                                                            if (ageMs < 300000 && !isRead) {
+                                                                                showToastNotification(n);
+                                                                            }
+                                                                            const lt = String(n.type || '').toLowerCase();
+                                                                            if (lt.includes('incorp') || lt === 'application') {
+                                                                                hasNewAppNotif = true;
+                                                                            }
+                                                                        });
+                                                                        if (hasNewAppNotif) {
+                                                                            fetchStaffData().then(() => {
+                                                                                if (typeof renderApplications === 'function') renderApplications();
+                                                                                if (typeof updateDashboardStats === 'function') updateDashboardStats();
+                                                                            });
+                                                                        }
+                                                                    }
                                                                 }
                                                             } catch (e) {
                                                                 console.error("Failed to fetch notifications:", e);
@@ -13766,7 +13936,8 @@
                                                                 if (n.type === 'message' || n.type === 'chat_message') alertIcon = '💬';
                                                                 else if (n.type === 'blog' || n.type === 'guidance') alertIcon = '📰';
                                                                 else if (n.type === 'document_request' || n.type === 'document' || n.type === 'vault') alertIcon = '📄';
-                                                                else if (n.type === 'assignment' || n.type === 'application') alertIcon = '👤';
+                                                                else if (n.type && (n.type.toLowerCase().includes('incorp') || n.type.toLowerCase() === 'application')) alertIcon = '🏢';
+                                                                else if (n.type === 'assignment') alertIcon = '👤';
                                                                 else if (n.type === 'kyc' || n.type === 'kyc_review') alertIcon = '🛡️';
                                                                 else if (n.type === 'task' || (n.type && n.type.startsWith('TASK_'))) alertIcon = '📋';
 
@@ -13905,9 +14076,23 @@
                                                                 switchTab('documents');
                                                             } else if (lowerType === 'vault') {
                                                                 switchTab('vault');
-                                                            } else if (lowerType === 'assignment' || lowerType === 'application') {
+                                                            } else if (lowerType === 'assignment' || lowerType === 'application' || lowerType.includes('incorp')) {
                                                                 switchTab('applications');
                                                                 if (relatedId) {
+                                                                    const findApp = () =>
+                                                                        (staffData.applications || []).find(a => a.id === relatedId || a.rawId === relatedId || a.applicationId === relatedId || a.applicationReferenceNo === relatedId) ||
+                                                                        (staffData.openApplications || []).find(a => a.id === relatedId || a.rawId === relatedId || a.applicationId === relatedId || a.applicationReferenceNo === relatedId) ||
+                                                                        (staffData.allApps || []).find(a => a.id === relatedId || a.rawId === relatedId || a.applicationId === relatedId || a.applicationReferenceNo === relatedId);
+                                                                    let targetApp = findApp();
+                                                                    if (!targetApp) {
+                                                                        await fetchStaffData();
+                                                                        targetApp = findApp();
+                                                                    }
+                                                                    if (typeof setStaffAppTab === 'function') {
+                                                                        const isInOpen = (staffData.openApplications || []).some(a => a === targetApp || a.id === relatedId || a.rawId === relatedId);
+                                                                        const isInMy = (staffData.applications || []).some(a => a === targetApp || a.id === relatedId || a.rawId === relatedId);
+                                                                        setStaffAppTab(isInMy ? 'my' : (isInOpen ? 'available' : 'all'));
+                                                                    }
                                                                     openDetail(relatedId);
                                                                 }
                                                             } else {
@@ -13917,12 +14102,20 @@
 
                                                         function showToastNotification(n) {
                                                             if (!n) return;
-                                                            let actionText = 'View Details';
                                                             const lowerType = (n.type || '').toLowerCase();
+                                                            const toastKeys = [];
+                                                            if (n.id) toastKeys.push(`id:${n.id}`);
+                                                            if ((lowerType.includes('incorp') || lowerType === 'application') && n.relatedId) {
+                                                                toastKeys.push(`app:${n.relatedId}`);
+                                                            }
+                                                            if (toastKeys.some(k => _staffShownToastKeys.has(k))) return;
+                                                            toastKeys.forEach(k => _staffShownToastKeys.add(k));
+
+                                                            let actionText = 'View Details';
                                                             if (lowerType.includes('task')) actionText = 'View Task';
                                                             else if (lowerType.includes('message')) actionText = 'Open Chat';
                                                             else if (lowerType.includes('kyc')) actionText = 'Review KYC';
-                                                            else if (lowerType.includes('assign') || lowerType.includes('app')) actionText = 'Open Application';
+                                                            else if (lowerType.includes('assign') || lowerType.includes('app') || lowerType.includes('incorp')) actionText = 'Open Application';
                                                             else if (lowerType.includes('doc')) actionText = 'View Document';
 
                                                             showToast(n.message || n.description || '', n.type || 'info', n.title || 'Operational Alert', {

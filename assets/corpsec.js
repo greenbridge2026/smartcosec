@@ -282,7 +282,7 @@ Error generating stack: `+e.message+`
           if (!item || item.isArchived || item.status === 'UNPUBLISHED' || item.status === 'ARCHIVED') continue;
           const code = String(item.code || '').trim();
           const title = item.name || item.title || item.description || code;
-          if (!code || !title) continue;
+          if (!/^\d{5}$/.test(code) || !title) continue;
           const mappedItem = {
             id: item.id || code,
             code,
@@ -913,7 +913,8 @@ Error generating stack: `+e.message+`
   });
 
   return (0,R.jsxs)('div', {
-    className: 'w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 text-left space-y-5',
+    id: 'sc-app-submitted-top',
+    className: 'w-full max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-8 text-left space-y-5',
     children: [
       (0,R.jsxs)('div', {
         className: 'rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm',
@@ -1235,7 +1236,7 @@ var ReviewStep=({formData:fd,onEditField:oef,onBack:ob,onSubmit:os,isSubmitting:
     ]});
 };
 
-function qt(){let[e,t]=(0,_.useState)(`welcome`),[n,r]=(0,_.useState)(`directors`),[i,a]=(0,_.useState)(b),[o,s]=(0,_.useState)(!1),[c,l]=(0,_.useState)(!1),[u,d]=(0,_.useState)(!1),[f,p]=(0,_.useState)(null),[submitting,setSubmitting]=(0,_.useState)(!1),[submitError,setSubmitError]=(0,_.useState)(null),m=i.registrationCategory===`Trust`||i.registrationCategory===`Fund`;(0,_.useEffect)(()=>{try{let e=window.location.search,n=new URLSearchParams(e);if(n.get(`resume`)===`1`||n.has(`draft`)){let e=localStorage.getItem(`sgregister_draft`)||localStorage.getItem(`acra_saved_application`);if(e){let n=JSON.parse(e);if(n.formData){a(n.formData);let e=n.step||`summary`;t(e),p(`Draft restored! Resuming your incorporation for ${n.formData.companyName||`your company`}.`),setTimeout(()=>p(null),6e3)}}}}catch{}},[]);let h=e=>{let t=S(e,i.jurisdiction);l(!1),d(!1),a(n=>({...n,registrationCategory:e,entityType:t[0].type}))},g=e=>{let t=S(i.registrationCategory,e);a(n=>({...n,jurisdiction:e,entityType:t[0].type,currency:e===`Singapore`?`SGD`:`USD`,billingCountry:e}))},v=e=>{a(t=>({...t,currency:e}))},y=()=>{l(!1),d(!1),a(b),t(`welcome`)},handleFinalSubmit=()=>{ if(submitting) return; setSubmitting(!0);
+function qt(){let[e,t]=(0,_.useState)(`welcome`),[n,r]=(0,_.useState)(`directors`),[i,a]=(0,_.useState)(b),[o,s]=(0,_.useState)(!1),[c,l]=(0,_.useState)(!1),[u,d]=(0,_.useState)(!1),[f,p]=(0,_.useState)(null),[submitting,setSubmitting]=(0,_.useState)(!1),[submitError,setSubmitError]=(0,_.useState)(null),m=i.registrationCategory===`Trust`||i.registrationCategory===`Fund`;(0,_.useEffect)(()=>{ if(u||c||e===`review`||e===`success`){ try{ window.scrollTo({top:0,left:0,behavior:`auto`}); document.documentElement.scrollTop=0; document.body.scrollTop=0; requestAnimationFrame(()=>{ const topEl=document.getElementById(`sc-app-submitted-top`); if(topEl) topEl.scrollIntoView({block:`start`}); else window.scrollTo(0,0); }); }catch{} } },[e,u,c]);(0,_.useEffect)(()=>{try{let e=window.location.search,n=new URLSearchParams(e);if(n.get(`resume`)===`1`||n.has(`draft`)){let e=localStorage.getItem(`sgregister_draft`)||localStorage.getItem(`acra_saved_application`);if(e){let n=JSON.parse(e);if(n.formData){a(n.formData);let e=n.step||`summary`;t(e),p(`Draft restored! Resuming your incorporation for ${n.formData.companyName||`your company`}.`),setTimeout(()=>p(null),6e3)}}}}catch{}},[]);let h=e=>{let t=S(e,i.jurisdiction);l(!1),d(!1),a(n=>({...n,registrationCategory:e,entityType:t[0].type}))},g=e=>{let t=S(i.registrationCategory,e);a(n=>({...n,jurisdiction:e,entityType:t[0].type,currency:e===`Singapore`?`SGD`:`USD`,billingCountry:e}))},v=e=>{a(t=>({...t,currency:e}))},y=()=>{l(!1),d(!1),a(b),t(`welcome`)},handleFinalSubmit=()=>{ if(submitting) return; setSubmitting(!0);
         setSubmitError(null);
         let payload={
             companyName:i.companyName||'',
@@ -1284,6 +1285,7 @@ function qt(){let[e,t]=(0,_.useState)(`welcome`),[n,r]=(0,_.useState)(`directors
             a(prev=>({...prev,applicationRef:appRef,applicationId:data.applicationId,clientPassword:data.password||''}));
             d(!0);
             t('contact');
+            try{ window.scrollTo({top:0,left:0,behavior:'auto'}); document.documentElement.scrollTop=0; document.body.scrollTop=0; }catch(e){}
         }).catch(err=>{
             setSubmitting(!1);
             setSubmitError(err.message||'Unable to submit application. Please check your connection.');

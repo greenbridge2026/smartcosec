@@ -1096,7 +1096,7 @@
                 const status = check.status || 'pending';
                 let dot = '⚪';
                 let style = 'bg-slate-100 text-slate-600 border-slate-200';
-                if (status === 'available') { dot = '🟢'; style = 'bg-emerald-50 text-emerald-700 border-emerald-200'; }
+                if (status === 'available' || status === 'manually_verified') { dot = status === 'manually_verified' ? '✅' : '🟢'; style = 'bg-emerald-50 text-emerald-700 border-emerald-200'; }
                 else if (status === 'taken' || status === 'invalid') { dot = '🔴'; style = 'bg-red-50 text-red-700 border-red-200'; }
                 else if (status === 'similar') { dot = '🟡'; style = 'bg-amber-50 text-amber-700 border-amber-200'; }
 
@@ -1321,7 +1321,13 @@
             const suffix = decodeURIComponent(encodedSuffix || 'Pte. Ltd.');
             const badgeEl = document.getElementById(`acra-badge-${index}`);
             const alertEl = document.getElementById(`acra-detail-${index}`);
+            const manualBtnEl = document.getElementById(`manual-verify-btn-${index}`);
             if (!badgeEl) return;
+
+            badgeEl.classList.remove('hidden');
+            if (manualBtnEl) {
+                manualBtnEl.className = 'px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer';
+            }
 
             badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse';
             badgeEl.innerText = 'Checking ACRA Warehouse...';
@@ -1440,6 +1446,60 @@
             } catch (err) {
                 badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200';
                 badgeEl.innerText = 'Check Error';
+            }
+        };
+
+        window.markManualAcraVerified = async function (encodedName, encodedSuffix, index) {
+            const name = decodeURIComponent(encodedName || '');
+            const suffix = decodeURIComponent(encodedSuffix || 'Pte. Ltd.');
+            const badgeEl = document.getElementById(`acra-badge-${index}`);
+            const alertEl = document.getElementById(`acra-detail-${index}`);
+            const btnEl = document.getElementById(`manual-verify-btn-${index}`);
+            const adminAuth = JSON.parse(localStorage.getItem('admin_auth') || '{}');
+            const verifiedBy = adminAuth.name || adminAuth.username || adminAuth.email || 'Admin';
+
+            if (badgeEl) {
+                badgeEl.classList.add('hidden');
+            }
+            if (btnEl) {
+                btnEl.className = 'px-3 py-1.5 bg-emerald-600 text-white border border-emerald-600 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-default';
+                btnEl.innerHTML = `${getModalSvg("check-circle", "w-3.5 h-3.5")} Manually Verified`;
+            }
+            if (alertEl) {
+                alertEl.className = 'text-[11px] font-medium text-emerald-800 bg-emerald-50/70 px-3 py-2.5 rounded-xl border border-emerald-200 mt-2.5 flex items-center gap-2';
+                alertEl.innerHTML = `${getModalSvg("check-circle", "w-4 h-4 text-emerald-600 shrink-0")}<span>Name availability confirmed manually by <strong>${escapeHtml(verifiedBy)}</strong> for ACRA registration.</span>`;
+                alertEl.classList.remove('hidden');
+            }
+
+            const appId = currentReviewingApp && (currentReviewingApp.id || currentReviewingApp.rawId);
+            const checkPayload = {
+                index,
+                name,
+                nameKey: `names[${index}]`,
+                suffix,
+                status: 'manually_verified',
+                manuallyVerified: true,
+                verifiedBy,
+                message: `Manually verified by ${verifiedBy}`
+            };
+            if (currentReviewingApp) {
+                if (!currentReviewingApp.data) currentReviewingApp.data = {};
+                if (!currentReviewingApp.data.nameChecks) currentReviewingApp.data.nameChecks = {};
+                currentReviewingApp.data.nameChecks[`names[${index}]`] = checkPayload;
+                currentReviewingApp.data.nameChecks[name] = checkPayload;
+            }
+            if (appId) {
+                try {
+                    const tok = localStorage.getItem('token') || adminAuth.token || '';
+                    await fetch(`/api/admin/applications/${appId}/name-check`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...(tok ? { 'Authorization': 'Bearer ' + tok } : {})
+                        },
+                        body: JSON.stringify(checkPayload)
+                    });
+                } catch (err) {}
             }
         };
 
@@ -1664,11 +1724,16 @@
                 if (!name) return "";
                 const c = checks[`names[${i}]`] || checks[name] || {};
                 const s = c.status || "pending";
+                const isManualVer = s === "manually_verified";
                 let tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">⚪ Pending ACRA Check</span>`;
-                if (s === "available") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
+                if (isManualVer) tag = `<span id="acra-badge-${i}" class="hidden"></span>`;
+                else if (s === "available") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Available in ACRA</span>`;
                 else if (s === "taken") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-700 border border-red-200">🔴 ${c.matchedEntityName ? `Taken (${escapeHtml(c.matchedEntityName)})` : 'Taken / In Use'}</span>`;
                 else if (s === "similar") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">🟡 ${c.similarEntity ? `Similar: ${escapeHtml(c.similarEntity)}` : 'Similar Name Exists'}</span>`;
                 else if (s === "restricted") tag = `<span id="acra-badge-${i}" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">⚠️ Restricted Word</span>`;
+                const manualDetailHtml = isManualVer
+                    ? `<div id="acra-detail-${i}" class="text-[11px] font-medium text-emerald-800 bg-emerald-50/70 px-3 py-2.5 rounded-xl border border-emerald-200 mt-2.5 flex items-center gap-2">${getModalSvg("check-circle", "w-4 h-4 text-emerald-600 shrink-0")}<span>Name availability confirmed manually by <strong>${escapeHtml(c.verifiedBy || 'Admin')}</strong> for ACRA registration.</span></div>`
+                    : `<div id="acra-detail-${i}" class="hidden mt-2.5"></div>`;
 
                 return `
                     <div class="p-3.5 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors">
@@ -1683,14 +1748,17 @@
                                     ${escapeHtml(name)} <span class="text-sm font-semibold text-slate-500">${escapeHtml(suffix)}</span>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
                                 ${tag}
                                 <button type="button" onclick="window.runLiveAcraNameCheck('${encodeURIComponent(name).replace(/'/g, "%27")}', '${encodeURIComponent(suffix).replace(/'/g, "%27")}', ${i})" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
                                     ${getModalSvg("search", "w-3.5 h-3.5")} Verify ACRA
                                 </button>
+                                <button type="button" id="manual-verify-btn-${i}" onclick="window.markManualAcraVerified('${encodeURIComponent(name).replace(/'/g, "%27")}', '${encodeURIComponent(suffix).replace(/'/g, "%27")}', ${i})" class="px-3 py-1.5 ${isManualVer ? 'bg-emerald-600 text-white border border-emerald-600 cursor-default' : 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer'} rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5">
+                                    ${getModalSvg("check-circle", "w-3.5 h-3.5")} Manually Verified
+                                </button>
                             </div>
                         </div>
-                        <div id="acra-detail-${i}" class="hidden mt-2.5"></div>
+                        ${manualDetailHtml}
                     </div>
                 `;
             }).filter(Boolean).join("");
