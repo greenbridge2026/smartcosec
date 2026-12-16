@@ -246,20 +246,20 @@
         return (rec.addr || '').trim() || '—';
     }
 
-    function splitAddressFields(rawAddr) {
+    function splitAddressFields(rawAddr, explicitCountry) {
         const str = String(rawAddr || '').trim();
-        if (!str) return { addressStreet: '', addressUnit: '', addressPostalCode: '', addressCountry: '' };
+        if (!str) return { addressStreet: '', addressUnit: '', addressPostalCode: '', addressCountry: String(explicitCountry || '').trim() };
         const postalMatch = str.match(/\b(\d{5,6})\b/);
         const postal = postalMatch ? postalMatch[1] : '';
-        const country = /singapore/i.test(str) ? 'Singapore' : '';
+        const detectedCountry = String(explicitCountry || '').trim() || (/singapore/i.test(str) ? 'Singapore' : '');
         const unitMatch = str.match(/(#[0-9A-Za-z-]+(?:\s*,\s*[^,]+)?)/);
         const unit = unitMatch ? unitMatch[1].trim() : '';
         let street = str;
         if (unit) street = street.replace(unit, '');
-        if (country) street = street.replace(new RegExp(country, 'ig'), '');
+        if (detectedCountry) street = street.replace(new RegExp(detectedCountry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), '');
         if (postal) street = street.replace(postal, '');
         street = street.replace(/[\s,]+$/g, '').replace(/^[\s,]+/g, '').replace(/,\s*,/g, ',');
-        return { addressStreet: street || str, addressUnit: unit, addressPostalCode: postal, addressCountry: country || 'Singapore' };
+        return { addressStreet: street || str, addressUnit: unit, addressPostalCode: postal, addressCountry: detectedCountry };
     }
 
     function splitPhone(rawPhone) {
@@ -1734,7 +1734,11 @@
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.ocrAvailable) {
-                        const splitAddr = splitAddressFields(data.residentialAddress || data.registeredAddress || '');
+                        const splitAddr = splitAddressFields(data.residentialAddress || data.registeredAddress || '', data.addressCountry || '');
+                        if (data.addressStreet) splitAddr.addressStreet = data.addressStreet;
+                        if (data.addressUnit) splitAddr.addressUnit = data.addressUnit;
+                        if (data.addressPostalCode) splitAddr.addressPostalCode = data.addressPostalCode;
+                        if (data.addressCountry) splitAddr.addressCountry = data.addressCountry;
                         extracted = {
                             fullName: data.fullName || data.companyName || '',
                             idType: isCorp ? 'UEN / Reg No' : (ocrType === 'nric' ? 'NRIC' : 'Passport'),
@@ -1742,6 +1746,7 @@
                             nationality: data.nationality || data.countryOfIncorporation || '',
                             dateOfBirth: data.dateOfBirth || data.dateOfIncorporation || '',
                             expiryDate: data.passportExpiry || '',
+                            issuerName: data.issuerName || '',
                             ...splitAddr
                         };
                     } else if (sampleExtracted) {
@@ -1772,16 +1777,21 @@
                     latest.nationality = extracted.nationality || latest.nationality;
                     latest.dateOfBirth = extracted.dateOfBirth || latest.dateOfBirth;
                     latest.expiryDate = extracted.expiryDate || latest.expiryDate;
-                    latest.addressStreet = extracted.addressStreet || latest.addressStreet;
-                    latest.addressUnit = extracted.addressUnit || latest.addressUnit;
-                    latest.addressPostalCode = extracted.addressPostalCode || latest.addressPostalCode;
-                    latest.addressCountry = extracted.addressCountry || latest.addressCountry;
+                    const isPassportUpload = (extracted.idType || latest.idType) === 'Passport';
+                    if (!isPassportUpload && !latest.addressDocFileName) {
+                        latest.addressStreet = extracted.addressStreet || latest.addressStreet;
+                        latest.addressUnit = extracted.addressUnit || latest.addressUnit;
+                        latest.addressPostalCode = extracted.addressPostalCode || latest.addressPostalCode;
+                        latest.addressCountry = extracted.addressCountry || latest.addressCountry;
+                    }
                 } else {
                     latest.addressOcrStatus = 'extracted';
-                    latest.addressStreet = extracted.addressStreet || latest.addressStreet;
-                    latest.addressUnit = extracted.addressUnit || latest.addressUnit;
-                    latest.addressPostalCode = extracted.addressPostalCode || latest.addressPostalCode;
-                    latest.addressCountry = extracted.addressCountry || latest.addressCountry;
+                    if (extracted.addressStreet) {
+                        latest.addressStreet = extracted.addressStreet;
+                        latest.addressUnit = extracted.addressUnit || '';
+                        latest.addressPostalCode = extracted.addressPostalCode || '';
+                        latest.addressCountry = extracted.addressCountry || '';
+                    }
                     latest.addressIssuerName = extracted.issuerName || latest.addressIssuerName;
                 }
             } else {
