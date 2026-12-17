@@ -10695,10 +10695,16 @@
                                                                 return list.map(t => {
                                                                     const isInternal = Boolean(t.isInternal || (t.taskScope || '').toUpperCase() === 'INTERNAL');
                                                                     const companyOrClient = isInternal ? 'Internal Assignment' : (t.companyName || t.clientName || 'General / Client');
-                                                                    const assigneeAvatar = t.assignedTo?.name
-                                                                        ? `<div class="flex items-center gap-1.5" title="Assigned to ${t.assignedTo.name}">
-                            <div class="w-5 h-5 rounded-full bg-slate-900 text-white font-bold text-[9px] flex items-center justify-center shrink-0 shadow-2xs">${t.assignedTo.avatar || t.assignedTo.name.slice(0, 2).toUpperCase()}</div>
-                            <span class="text-xs font-semibold text-slate-700 truncate max-w-[110px]">${t.assignedTo.name}</span>
+                                                                    const rawAssigneeId = t.assignedTo?.id || t.assignedTo?._id || '';
+                                                                    const matchedStaff = rawAssigneeId ? ((staffData && staffData.assignees) || []).find(a => a.id === rawAssigneeId) : null;
+                                                                    const assigneeName = (t.assignedTo?.name && t.assignedTo.name !== 'Specialist Staff')
+                                                                        ? t.assignedTo.name
+                                                                        : (matchedStaff?.name || t.assignedStaffName || t.assignedTo?.name || '');
+                                                                    const assigneeInitials = matchedStaff?.avatar || (t.assignedTo?.avatar && t.assignedTo?.name !== 'Specialist Staff' ? t.assignedTo.avatar : (assigneeName ? assigneeName.slice(0, 2).toUpperCase() : ''));
+                                                                    const assigneeAvatar = assigneeName
+                                                                        ? `<div class="flex items-center gap-1.5" title="Assigned to ${assigneeName}">
+                            <div class="w-5 h-5 rounded-full bg-slate-900 text-white font-bold text-[9px] flex items-center justify-center shrink-0 shadow-2xs">${assigneeInitials}</div>
+                            <span class="text-xs font-semibold text-slate-700 truncate max-w-[110px]">${assigneeName}</span>
                            </div>`
                                                                         : `<span class="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Unassigned</span>`;
                                                                     const dueUrgency = getTaskDueUrgency(t.dueDate, t.status);
@@ -11771,7 +11777,9 @@
                                                             let assignees = (staffData && staffData.assignees) || [];
                                                             let targetStaff = assignees.find(s => s.id === staffId);
                                                             if (!targetStaff) {
-                                                                targetStaff = { id: staffId, name: 'Specialist Staff', role: 'STAFF' };
+                                                                const handoverSel = document.getElementById('st-handover-assignee-select');
+                                                                const optLabel = handoverSel?.options?.[handoverSel.selectedIndex]?.textContent?.trim() || '';
+                                                                targetStaff = { id: staffId, name: optLabel || 'Specialist Staff', role: 'STAFF' };
                                                             }
 
                                                             const currentStaff = getCurrentStaffAssignee();
